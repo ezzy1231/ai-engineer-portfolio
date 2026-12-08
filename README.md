@@ -1,55 +1,68 @@
-# AI Engineer Portfolio: Forward Deployed Engineering
+# AI Engineer Portfolio: RAG · Evals · Agents · AI Safety · LLMOps
 
-Production-style AI projects built the way a **Forward Deployed Engineer (FDE)** works: start from a
-customer problem, ship a working integration quickly, measure it with evals, and write it up so
-another engineer (or a customer) can pick it up.
+Production-style AI engineering projects built the way a **Forward Deployed Engineer** works:
+start from a customer problem, ship a working system, **measure it with rigorous evals**, harden it
+for safety, and run it reliably in production.
 
 > Target role: **Associate AI Engineer for Developers (FDE)**
 
-## What every project here shows
+## Projects by track
 
-| Signal recruiters look for | How each project proves it |
-|---|---|
-| Ships real, working software | Deployed demo link + one-command local setup |
-| LLM engineering beyond "call the API" | Tool use, RAG, structured outputs, prompt caching, streaming |
-| Measures quality | An eval set + scores in the README, run in CI |
-| Thinks about cost and latency | Token/cost/latency table per request |
-| Customer-facing communication | A short "customer brief" and a design doc per project |
-| Production hygiene | Tests, typed code, logging, error handling, secrets in env vars |
+### 🔎 Retrieval (RAG)
+| # | Project | Key techniques |
+|---|---|---|
+| 01 | [Advanced RAG with Retrieval Ablations](projects/01-advanced-rag) | Hybrid search, reranking, HyDE, contextual retrieval, recall@k / nDCG |
+| 02 | [Agentic RAG with LangGraph](projects/02-agentic-rag) | Routing, corrective RAG, self-grading, query decomposition |
 
-## Projects
+### 📏 Evaluation
+| # | Project | Key techniques |
+|---|---|---|
+| 03 | [LLM Evaluation Harness](projects/03-llm-eval-harness) | LLM-as-judge, judge calibration (Cohen's κ), bootstrap CIs, CI gates |
+| 04 | [Agent Evaluation & Benchmarking](projects/04-agent-evaluation) | Trajectory evals, pass^k reliability, failure taxonomy |
 
-| # | Project | Core skill | Status |
-|---|---|---|---|
-| 01 | [Docs Copilot (RAG with citations)](projects/01-docs-copilot-rag) | Retrieval, grounding, evals | Planned |
-| 02 | [Support Ticket Triage Agent](projects/02-support-triage-agent) | Agents, tool use, human-in-the-loop | Planned |
-| 03 | [MCP Server for a Real API](projects/03-mcp-server-integration) | Developer platform, MCP, integrations | Planned |
-| 04 | [LLM Eval & Regression Harness](projects/04-llm-eval-harness) | Evals, LLM-as-judge, CI gates | Planned |
-| 05 | [AI PR Review Bot](projects/05-pr-review-bot) | GitHub Actions, developer workflow | Planned |
-| 06 | [Document Extraction Pipeline](projects/06-document-extraction-pipeline) | Structured outputs, batch, cost control | Planned |
+### 🤖 Agents & Orchestration
+| # | Project | Key techniques |
+|---|---|---|
+| 05 | [Multi-Agent Research System](projects/05-multi-agent-orchestration) | Orchestrator–workers, parallel sub-agents, checkpointing, budgets |
+| 06 | [Support Triage Agent](projects/06-support-triage-agent) | Function calling, structured outputs, human-in-the-loop |
+| 07 | [MCP Server for a Real API](projects/07-mcp-server) | Model Context Protocol, tool design, open-source package |
 
-See [ROADMAP.md](ROADMAP.md) for build order and timeline.
+### 🛡️ AI Safety & Security
+| # | Project | Key techniques |
+|---|---|---|
+| 08 | [Guardrails & Automated Red-Teaming](projects/08-guardrails-red-teaming) | Prompt-injection defense, PII redaction, garak/PyRIT, OWASP LLM Top 10 |
+| 09 | [AI Safety Evaluation Suite](projects/09-safety-eval-suite) | Hallucination, calibration, over-refusal, bias, sycophancy, model card |
+
+### ⚙️ Models & LLMOps
+| # | Project | Key techniques |
+|---|---|---|
+| 10 | [Fine-Tuning vs Prompting](projects/10-fine-tuning-vs-prompting) | Hugging Face, LoRA/QLoRA, synthetic data, cost modeling |
+| 11 | [LLMOps Gateway](projects/11-llmops-gateway) | Fallbacks, semantic cache, OpenTelemetry tracing, online evals, Docker |
+| 12 | [Multimodal Document Extraction](projects/12-multimodal-doc-extraction) | Vision-language models, structured extraction, batch processing |
+
+## How the projects connect
+
+```
+            ┌──────────── 11 LLMOps Gateway (routing, cache, tracing) ────────────┐
+            │                                                                       │
+  01/02 RAG ─┼─ 05 Multi-agent ─ 06 Triage agent ─ 07 MCP ─ 10 Fine-tune ─ 12 Extract
+            │                                                                       │
+            ├──── 03 Eval harness + 04 Agent evals  (score every project) ──────────┤
+            └──── 08 Guardrails + 09 Safety evals   (harden every project) ─────────┘
+```
+
+Every project is scored by the eval harness and protected by the guardrails, so the repo reads
+as **one platform** rather than 12 separate demos.
+
+## Standard for every project
+- Demo link or 2-minute video, architecture diagram, one-command setup
+- Eval set with numbers in the README (quality, latency, $ per request)
+- Tests + lint in GitHub Actions; secrets only in env vars
+- `CUSTOMER_BRIEF.md` (one page for non-technical readers) and a "limitations / next steps" section
 
 ## Stack
+Python · TypeScript · Claude API · OpenAI API · LangChain / LangGraph · LlamaIndex · Hugging Face
+(transformers, peft, trl) · pgvector / Pinecone · FastAPI · Redis · Docker · Langfuse / OpenTelemetry ·
+garak / PyRIT · GitHub Actions
 
-- **LLM:** Claude API (Anthropic SDK), Python and TypeScript
-- **Backend:** FastAPI / Next.js route handlers
-- **Data:** Postgres + pgvector (or Chroma locally)
-- **Deploy:** Vercel / Fly.io / Render
-- **Quality:** pytest, ruff, GitHub Actions
-
-## Repo layout
-
-```
-projects/        one folder per project, each with its own README, code, evals
-shared/          small reusable helpers (LLM client wrapper, logging, cost tracking)
-ROADMAP.md       build order, milestones, and what to put on the resume
-```
-
-## Running locally
-
-```bash
-cp .env.example .env   # add your ANTHROPIC_API_KEY
-cd projects/<project>
-# follow that project's README
-```
+See [ROADMAP.md](ROADMAP.md) for build order and resume bullets.

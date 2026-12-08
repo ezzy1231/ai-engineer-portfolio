@@ -1,35 +1,45 @@
 # Roadmap
 
-Build in this order. Each project reuses what the previous one built, so the work compounds.
+## Build order (about 12–14 weeks part-time)
 
-| Order | Project | Why this order | Time |
-|---|---|---|---|
-| 1 | 04 · LLM Eval Harness (small first version) | You need evals for everything after it | 3–4 days |
-| 2 | 01 · Docs Copilot (RAG) | The most-asked-about AI project in interviews | 1–1.5 weeks |
-| 3 | 02 · Support Triage Agent | Shows agents + tool use, the core FDE skill | 1–1.5 weeks |
-| 4 | 03 · MCP Server | Shows you can build *for developers*, not just with LLMs | 4–5 days |
-| 5 | 06 · Document Extraction | Shows cost/throughput thinking (batch, caching) | 4–5 days |
-| 6 | 05 · PR Review Bot | Quick win that lives in a real dev workflow | 3 days |
+| Phase | Projects | Why this order |
+|---|---|---|
+| 1 · Foundations (wk 1–3) | 03 Eval harness (v1) → 01 Advanced RAG | Build the eval tool first so every later project has numbers |
+| 2 · Agents (wk 4–7) | 02 Agentic RAG → 06 Triage agent → 04 Agent evals → 05 Multi-agent | Each step adds one orchestration idea; 04 measures 05 and 06 |
+| 3 · Safety (wk 8–9) | 08 Guardrails & red-team → 09 Safety eval suite | Attack your own agents from phase 2: the strongest story in the repo |
+| 4 · Production (wk 10–12) | 11 LLMOps gateway → 07 MCP server | Put everything behind one gateway; publish a real package |
+| 5 · Models (wk 13–14) | 10 Fine-tuning → 12 Multimodal extraction | Breadth: open models, vision, batch |
 
-**If you only have time for three:** 01, 02, 03 — and give each a small eval suite.
+**Short on time? The 5 strongest projects:** 01 Advanced RAG, 03 Eval harness, 05 Multi-agent,
+08 Guardrails & red-team, 11 LLMOps gateway. Together they cover RAG, evals, orchestration,
+safety, and production.
+
+## DataCamp course → project mapping
+Fill this in with your course list, so every course becomes something you've built:
+
+| Course topic | Use it in |
+|---|---|
+| OpenAI API / prompt engineering | 03, 06, 12 |
+| Embeddings & vector databases (Pinecone) | 01 |
+| LangChain / RAG | 01, 02 |
+| LangGraph / AI agents | 02, 05, 06 |
+| Hugging Face / transformers | 10 |
+| LLMOps concepts | 11 |
+| Responsible AI / AI ethics | 08, 09 |
 
 ## Definition of done (every project)
+- [ ] README: problem, demo, architecture diagram, setup, **eval results table**, cost per request
+- [ ] `CUSTOMER_BRIEF.md` for non-technical stakeholders
+- [ ] Eval set (≥ 30 cases) scored with project 03
+- [ ] Tests + lint passing in CI
+- [ ] Limitations + "what I'd do next"
 
-- [ ] README: problem, demo GIF/link, architecture diagram, how to run, eval results, cost per request
-- [ ] `CUSTOMER_BRIEF.md`: one page written for a non-technical stakeholder
-- [ ] Eval set (≥ 30 cases) with scores reported in the README
-- [ ] Tests + lint passing in GitHub Actions
-- [ ] Deployed demo or a recorded 2-minute walkthrough video
-- [ ] Known limitations and "what I'd do next" section
+## Resume bullets (fill in real numbers after building)
+- Built an advanced RAG system over N docs; hybrid search + reranking raised recall@5 from X% to Y% and faithfulness from A to B on a 75-question eval set.
+- Designed a LangGraph multi-agent research system with parallel sub-agents, checkpointing, and cost budgets; measured +X% factual coverage vs single-agent at Y× cost.
+- Built an LLM eval harness with calibrated LLM-as-judge (κ = 0.Z vs human labels) and bootstrap CIs; runs in CI and blocks regressions.
+- Red-teamed my own agents with garak and an automated attacker LLM; layered guardrails cut attack success from X% to Y% at Z% false-positive rate.
+- Shipped an LLM gateway with fallbacks, semantic caching, and OpenTelemetry tracing; cut cost N% with p95 latency under T ms.
 
-## Resume bullets (fill in real numbers once built)
-
-- Built a RAG docs assistant with citations over N pages; raised answer faithfulness from X% to Y% on a 50-question eval set by adding hybrid search + reranking.
-- Shipped a support-triage agent with 5 tools and human approval for refunds; auto-resolved X% of test tickets at $0.0Z per ticket.
-- Authored an open-source MCP server for <API>, used from Claude Code and Claude Desktop.
-- Built an eval harness running in CI that blocks prompt changes that regress quality by more than N points.
-
-## Interview prep tie-ins
-
-For each project be ready to explain: why this architecture, what failed first, how you measured it,
-what it costs, and how you'd roll it out to a customer with 10x the data.
+## Optional extras
+- AI PR review bot (GitHub Action), voice agent (speech in/out), GraphRAG over a knowledge graph, text-to-SQL agent with eval set
