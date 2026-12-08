@@ -29,9 +29,14 @@ def sse(event: str, data) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])  # link-preview crawlers (LinkedIn) send HEAD first
 def home() -> FileResponse:
     return FileResponse(STATIC / "index.html")
+
+
+@app.api_route("/og.png", methods=["GET", "HEAD"], include_in_schema=False)
+def og_image() -> FileResponse:
+    return FileResponse(STATIC / "og.png", media_type="image/png")
 
 
 @app.get("/api/graph")

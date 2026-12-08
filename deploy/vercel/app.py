@@ -65,7 +65,7 @@ async def rate_limit(request: Request, call_next):
     return await call_next(request)
 
 
-@app.get("/agent", include_in_schema=False)
+@app.api_route("/agent", methods=["GET", "HEAD"], include_in_schema=False)
 def agent_redirect() -> RedirectResponse:
     return RedirectResponse("/agent/")  # relative API paths in the UI need the trailing slash
 
