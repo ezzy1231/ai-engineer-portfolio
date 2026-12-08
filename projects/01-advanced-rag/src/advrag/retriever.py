@@ -9,6 +9,7 @@ import atexit
 import hashlib
 import json
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -180,10 +181,11 @@ class Index:
 
     @classmethod
     def qdrant(cls) -> QdrantClient:
-        if cls._qdrant is None:
-            SETTINGS.index_dir.mkdir(parents=True, exist_ok=True)
-            cls._qdrant = QdrantClient(path=str(SETTINGS.index_dir / "qdrant"))
-            atexit.register(cls._qdrant.close)
+        with _LOCK:  # local Qdrant allows one client per folder; share it across threads
+            if cls._qdrant is None:
+                SETTINGS.index_dir.mkdir(parents=True, exist_ok=True)
+                cls._qdrant = QdrantClient(path=str(SETTINGS.index_dir / "qdrant"))
+                atexit.register(cls._qdrant.close)
         return cls._qdrant
 
     def _fingerprint(self) -> str:
@@ -243,6 +245,7 @@ class Index:
 
 
 _INDEXES: dict[str, Index] = {}
+_LOCK = threading.RLock()
 
 
 def corpus() -> list[Document]:
@@ -250,13 +253,14 @@ def corpus() -> list[Document]:
 
 
 def get_index(cfg: RetrievalConfig) -> Index:
-    if cfg.index_key not in _INDEXES:
-        docs = corpus()
-        chunks = chunk(docs, cfg.chunking)
-        if cfg.contextual:
-            chunks = add_context(chunks, docs)
-        _INDEXES[cfg.index_key] = Index(cfg.index_key, chunks)
-    return _INDEXES[cfg.index_key]
+    with _LOCK:  # eval workers and API requests may ask for the same index at once
+        if cfg.index_key not in _INDEXES:
+            docs = corpus()
+            chunks = chunk(docs, cfg.chunking)
+            if cfg.contextual:
+                chunks = add_context(chunks, docs)
+            _INDEXES[cfg.index_key] = Index(cfg.index_key, chunks)
+        return _INDEXES[cfg.index_key]
 
 
 # ---------------------------------------------------------------- query transforms

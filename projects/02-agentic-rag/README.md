@@ -95,7 +95,7 @@ out, ungrounded answers are regenerated, and destructive SQL is rejected.
 ```bash
 cd projects/02-agentic-rag
 uv sync
-echo "ANTHROPIC_API_KEY=..." >> ../../.env
+cp ../../.env.example ../../.env   # add ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for free models
 
 uv run agentic-rag ask "Why did Peakline Fitness's most recent payout fail?" --audience internal
 uv run agentic-rag ask "For US card payments: refund timing, dispute deadline and payout timing?"

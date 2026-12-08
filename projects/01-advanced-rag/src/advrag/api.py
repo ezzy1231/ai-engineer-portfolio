@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import llm
-from .config import PROJECT_DIR, SETTINGS, has_anthropic_credentials
+from .config import PROJECT_DIR, SETTINGS, has_llm_credentials
 from .generate import answer_stream
 from .retriever import RetrievalConfig, corpus, get_index, retrieve
 
@@ -41,7 +41,7 @@ def home() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "llm_configured": has_anthropic_credentials(), "answer_model": SETTINGS.answer_model}
+    return {"ok": True, "llm_configured": has_llm_credentials(), "answer_model": SETTINGS.answer_model}
 
 
 @app.get("/api/search")
@@ -62,8 +62,10 @@ def search(q: str, audience: Literal["public", "internal"] = "public", k: int = 
 
 @app.post("/api/ask")
 def ask(req: AskRequest) -> StreamingResponse:
-    if not has_anthropic_credentials():
-        raise HTTPException(503, "ANTHROPIC_API_KEY is not configured on the server.")
+    if not has_llm_credentials():
+        raise HTTPException(
+            503, "No LLM key configured: set ANTHROPIC_API_KEY or OPENROUTER_API_KEY in .env."
+        )
 
     def events() -> Iterator[str]:
         t0 = time.perf_counter()

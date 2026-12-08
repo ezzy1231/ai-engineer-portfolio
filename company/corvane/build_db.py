@@ -107,12 +107,20 @@ def build() -> None:
     rng = random.Random(42)
     currency = {"US": "usd", "CA": "cad", "GB": "gbp", "IE": "eur", "DE": "eur", "AU": "aud"}
     today = date(2026, 6, 1)
+    # Scenario merchants: automatic payouts stop when the scenario starts (failed payout pauses
+    # payouts, risk review and past-due KYC hold them), matching the payouts docs.
+    paused_from = {
+        "acct_1PkF7Peak": date(2026, 5, 29),
+        "acct_1SkY2Skye": date(2026, 5, 26),
+        "acct_1QrS8Quil": date(2026, 5, 30),
+    }
     n = 0
     for m in MERCHANTS:
         mid, name, country, schedule, kyc, created = m[0], m[1], m[3], m[7], m[8], date.fromisoformat(m[9])
         step = {"daily": 1, "weekly": 7, "monthly": 30, "manual": 10}[schedule]
         d = max(created + timedelta(days=7), today - timedelta(days=45))
-        while d <= today:
+        last = paused_from.get(mid, today + timedelta(days=1)) - timedelta(days=1)
+        while d <= last:
             n += 1
             amt = rng.randint(80_000, 4_500_000)
             status, failure, arrival = "paid", None, d + timedelta(days=2)

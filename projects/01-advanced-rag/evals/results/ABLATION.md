@@ -6,9 +6,9 @@
 | 4 Hybrid (dense + BM25, RRF) | 0.981 | 0.918 | 0.927 | 0.859 | 0.875 | 1.000 | 22 ms |
 | 5 Hybrid + reranker | 0.994 | 0.948 | 0.953 | 0.910 | 0.958 | 1.000 | 3712 ms |
 | 6 Parent-child + hybrid + reranker | 0.994 | 0.948 | 0.953 | 0.910 | 0.958 | 1.000 | 3368 ms |
-| 7 HyDE (dense) + reranker | _needs ANTHROPIC_API_KEY_ | | | | | | |
-| 8 Multi-query hybrid + reranker | _needs ANTHROPIC_API_KEY_ | | | | | | |
-| 9 Contextual chunks + hybrid + reranker | _needs ANTHROPIC_API_KEY_ | | | | | | |
+| 7 HyDE (dense) + reranker | _not run yet (LLM calls)_ | | | | | | |
+| 8 Multi-query hybrid + reranker | _not run yet (LLM calls)_ | | | | | | |
+| 9 Contextual chunks + hybrid + reranker | _not run yet (LLM calls)_ | | | | | | |
 
 - **Internal-doc leakage in public mode:** 0 of 91 questions
 - **"Don't know" signal (reranker score) AUROC:** 0.795 — at threshold 0.01, 100% of answerable questions reach the LLM and 0% of unanswerable ones are refused before any LLM call.

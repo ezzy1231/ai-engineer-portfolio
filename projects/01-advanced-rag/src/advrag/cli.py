@@ -62,7 +62,7 @@ def eval_retrieval(
 
 @app.command("eval-answers")
 def eval_answers(limit: int = typer.Option(None, help="Only the first N questions")) -> None:
-    """End-to-end answer evaluation with an LLM judge (needs ANTHROPIC_API_KEY)."""
+    """End-to-end answer evaluation with an LLM judge (needs an LLM key)."""
     from .evaluate import eval_answers as run
 
     console.print_json(json.dumps(run(limit)))

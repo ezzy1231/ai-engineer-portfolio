@@ -5,6 +5,7 @@ description = "Advanced RAG over Corvane Payments docs: hybrid search, reranking
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "anthropic>=1.0",
+    "openai>=1.40",
     "sentence-transformers>=3.0",
     "torch>=2.4",
     "qdrant-client>=1.12",

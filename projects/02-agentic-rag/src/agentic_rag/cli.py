@@ -40,7 +40,7 @@ def graph() -> None:
 
 @app.command("eval")
 def evaluate(limit: int = typer.Option(None), agentic_only: bool = False) -> None:
-    """Compare the agent with single-pass RAG (needs ANTHROPIC_API_KEY)."""
+    """Compare the agent with single-pass RAG (needs an LLM key)."""
     from .evaluate import evaluate as run
 
     console.print_json(json.dumps(run(include_baseline_set=not agentic_only, limit=limit)))

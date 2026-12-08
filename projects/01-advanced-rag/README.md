@@ -67,9 +67,9 @@ Each row adds one technique. Computed by `advrag eval-retrieval`; raw numbers in
 | 4 Hybrid (dense + BM25, RRF) | 0.981 | 0.918 | 0.927 | 0.859 | 0.875 | 1.000 | 22 ms |
 | 5 Hybrid + reranker | 0.994 | 0.948 | 0.953 | 0.910 | 0.958 | 1.000 | 3712 ms |
 | 6 Parent-child + hybrid + reranker | 0.994 | 0.948 | 0.953 | 0.910 | 0.958 | 1.000 | 3368 ms |
-| 7 HyDE (dense) + reranker | _needs ANTHROPIC_API_KEY_ | | | | | | |
-| 8 Multi-query hybrid + reranker | _needs ANTHROPIC_API_KEY_ | | | | | | |
-| 9 Contextual chunks + hybrid + reranker | _needs ANTHROPIC_API_KEY_ | | | | | | |
+| 7 HyDE (dense) + reranker | _not run yet (LLM calls)_ | | | | | | |
+| 8 Multi-query hybrid + reranker | _not run yet (LLM calls)_ | | | | | | |
+| 9 Contextual chunks + hybrid + reranker | _not run yet (LLM calls)_ | | | | | | |
 
 Latency is measured on a laptop CPU (no GPU). The reranker dominates it, so a GPU or a smaller
 cross-encoder would bring it down. Rows 7–9 call Claude during retrieval and run when an API key is set.
@@ -123,7 +123,8 @@ _Run `uv run advrag eval-answers` with an `ANTHROPIC_API_KEY` to fill in this se
 ```bash
 cd projects/01-advanced-rag
 uv sync                                   # Python 3.12, CPU PyTorch
-echo "ANTHROPIC_API_KEY=..." >> ../../.env # only needed for answers and LLM-based retrieval variants
+cp ../../.env.example ../../.env         # add ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for free models
+                                          # (only needed for answers and LLM-based retrieval variants)
 
 uv run advrag search "how do I verify webhook signatures"   # retrieval only, no API key
 uv run advrag ask "What is the live mode rate limit?"
@@ -142,7 +143,7 @@ src/advrag/
   chunking.py    fixed | markdown | parent_child
   retriever.py   Qdrant + BM25 + RRF + HyDE/multi-query + contextual retrieval + reranker
   generate.py    citations, refusal gate, streaming
-  llm.py         Anthropic SDK wrapper: refusal fallbacks, structured outputs, token/cost ledger
+  llm.py         Claude (Anthropic SDK) or free models (OpenRouter): structured outputs, cost ledger
   evaluate.py    retrieval ablations, leakage check, refusal calibration, LLM-judged answers
   api.py         FastAPI + SSE
 static/index.html  chat UI
@@ -159,6 +160,9 @@ evals/           golden set + results
   from unanswerable questions; the eval showed it doesn't (AUROC 0.80, heavy overlap). It now catches only
   clearly off-topic questions, and "I don't know" is the prompt's job, checked by the LLM judge.
 - **Local embeddings and reranker** keep retrieval free and private; only generation calls an API.
+- **Two LLM backends behind one interface.** Claude (Opus 5.5 answers, Sonnet 5.5 judge) is the
+  default; with only an `OPENROUTER_API_KEY` the same code runs on free open models
+  (`nvidia/nemotron-3.5-super-vl:free`, with OpenRouter fallbacks), so anyone can run the demo at no cost.
 
 ## Limitations and next steps
 

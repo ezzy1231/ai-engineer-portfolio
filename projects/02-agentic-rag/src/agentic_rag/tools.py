@@ -105,6 +105,13 @@ not Corvane policy."""
 
 def web_search(question: str) -> dict:
     """Claude's server-side web search tool. Used only for general knowledge, never for Corvane facts."""
+    if SETTINGS.provider != "anthropic":
+        # Free OpenRouter models have no built-in web search; say so instead of answering from memory.
+        return {
+            "text": "Web search is not enabled in the free-model configuration, so no web results "
+            "are available. Tell the user this general question is outside Corvane's documentation.",
+            "urls": [],
+        }
     messages: list = [{"role": "user", "content": question}]
     tools = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 3}]
     t0 = time.perf_counter()

@@ -1,7 +1,15 @@
-"""Thin wrapper around the Anthropic SDK: one place for models, fallbacks, streaming and cost tracking."""
+"""One place for LLM calls: models, fallbacks, streaming, structured output and cost tracking.
+
+Two providers share the same three functions (complete, stream, parse):
+- anthropic:  Claude through the Anthropic SDK (default when ANTHROPIC_API_KEY is set)
+- openrouter: free open models through OpenRouter's OpenAI-compatible API (when only OPENROUTER_API_KEY is set)
+"""
 
 from __future__ import annotations
 
+import json
+import os
+import re
 import threading
 import time
 from collections import defaultdict
@@ -12,7 +20,7 @@ from typing import TypeVar
 import anthropic
 from pydantic import BaseModel
 
-from .config import MODEL_PRICES
+from .config import MODEL_PRICES, OPENROUTER_MODELS, PROVIDER
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -75,6 +83,118 @@ class RefusalError(RuntimeError):
     pass
 
 
+# ---------------------------------------------------------------- OpenRouter (free open models)
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+_or_client = None
+
+
+@dataclass
+class _Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+def or_client():
+    global _or_client
+    if _or_client is None:
+        from openai import OpenAI
+
+        _or_client = OpenAI(
+            api_key=os.environ["OPENROUTER_API_KEY"],
+            base_url=OPENROUTER_URL,
+            max_retries=6,  # free models are often rate-limited; the SDK backs off and retries 429s
+            default_headers={"X-Title": "Corvane RAG portfolio"},
+        )
+    return _or_client
+
+
+def _or_messages(prompt: str, system: str | None) -> list[dict]:
+    msgs = [{"role": "system", "content": system}] if system else []
+    return msgs + [{"role": "user", "content": prompt}]
+
+
+def _or_extra(model: str) -> dict:
+    """OpenRouter model fallbacks: if the first free model is rate-limited, try the next."""
+    fallbacks = [m for m in OPENROUTER_MODELS if m != model]
+    return {
+        "models": [model, *fallbacks][:3],
+        "reasoning": {"effort": os.getenv("OPENROUTER_REASONING", "low")},
+    }
+
+
+def _or_usage(resp) -> _Usage:
+    u = getattr(resp, "usage", None)
+    return _Usage(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
+
+
+def _or_complete(prompt: str, model: str, system: str | None, max_tokens: int, response_format=None) -> str:
+    t0 = time.perf_counter()
+    kw = {"response_format": response_format} if response_format else {}
+    resp = or_client().chat.completions.create(
+        model=model,
+        messages=_or_messages(prompt, system),
+        max_tokens=max(max_tokens, 4000),  # reasoning models spend tokens before answering
+        extra_body=_or_extra(model),
+        **kw,
+    )
+    LEDGER.record(model, _or_usage(resp), time.perf_counter() - t0)
+    if not resp.choices:
+        raise RuntimeError(f"OpenRouter returned no choices: {resp}")
+    return (resp.choices[0].message.content or "").strip()
+
+
+def _or_stream(prompt: str, model: str, system: str | None, max_tokens: int) -> Iterator[str]:
+    t0 = time.perf_counter()
+    usage = _Usage()
+    events = or_client().chat.completions.create(
+        model=model,
+        messages=_or_messages(prompt, system),
+        max_tokens=max(max_tokens, 4000),
+        stream=True,
+        stream_options={"include_usage": True},
+        extra_body=_or_extra(model),
+    )
+    for ev in events:
+        if getattr(ev, "usage", None):
+            usage = _or_usage(ev)
+        if ev.choices and ev.choices[0].delta and ev.choices[0].delta.content:
+            yield ev.choices[0].delta.content
+    LEDGER.record(model, usage, time.perf_counter() - t0)
+
+
+def _first_json_object(text: str) -> str:
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("no JSON object in response")
+    depth = 0
+    for i, ch in enumerate(text[start:], start):
+        depth += ch == "{"
+        depth -= ch == "}"
+        if depth == 0:
+            return text[start : i + 1]
+    raise ValueError("unterminated JSON object")
+
+
+def _or_parse(prompt: str, output_format: type[T], model: str, system: str | None, max_tokens: int) -> T:
+    schema = output_format.model_json_schema()
+    fmt = {"type": "json_schema", "json_schema": {"name": output_format.__name__, "schema": schema}}
+    instruction = f"\n\nRespond with only a JSON object matching this JSON schema:\n{json.dumps(schema)}"
+    last_error: Exception | None = None
+    for _ in range(3):
+        extra = (
+            f"\n\nYour previous reply was invalid ({last_error}). Return valid JSON only."
+            if last_error
+            else ""
+        )
+        text = _or_complete(prompt + instruction + extra, model, system, max_tokens, response_format=fmt)
+        try:
+            return output_format.model_validate_json(_first_json_object(text))
+        except ValueError as e:  # pydantic.ValidationError is a ValueError
+            last_error = e
+    raise RuntimeError(f"Model did not return valid {output_format.__name__}: {last_error}")
+
+
 def _request_kwargs(model: str, effort: str | None) -> dict:
     kw: dict = {}
     if effort:
@@ -100,6 +220,8 @@ def complete(
     effort: str | None = "low",
 ) -> str:
     """Single non-streaming call that returns the text answer."""
+    if PROVIDER == "openrouter":
+        return _or_complete(prompt, model, system, max_tokens)
     kw = _request_kwargs(model, effort)
     if system:
         kw["system"] = system
@@ -120,6 +242,9 @@ def stream(
     effort: str | None = "low",
 ) -> Iterator[str]:
     """Yield text deltas as they arrive; records usage when the stream ends."""
+    if PROVIDER == "openrouter":
+        yield from _or_stream(prompt, model, system, max_tokens)
+        return
     kw = _request_kwargs(model, effort)
     if system:
         kw["system"] = system
@@ -144,6 +269,8 @@ def parse(
     effort: str | None = "low",
 ) -> T:
     """Structured output validated against a Pydantic model."""
+    if PROVIDER == "openrouter":
+        return _or_parse(prompt, output_format, model, system, max_tokens)
     kw: dict = {"output_config": {"effort": effort}} if effort else {}
     if system:
         kw["system"] = system

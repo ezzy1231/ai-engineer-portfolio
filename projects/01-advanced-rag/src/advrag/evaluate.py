@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from . import llm
-from .config import PROJECT_DIR, SETTINGS, has_anthropic_credentials
+from .config import PROJECT_DIR, SETTINGS, has_llm_credentials
 from .generate import NO_ANSWER, answer
 from .retriever import DEFAULT_CONFIG, RetrievalConfig, ranked_doc_ids, retrieve
 
@@ -132,11 +132,11 @@ def refusal_calibration(golden: list[dict], cfg: RetrievalConfig = DEFAULT_CONFI
 
 def run_ablations(include_llm: bool | None = None) -> list[dict]:
     golden = load_golden()
-    include_llm = has_anthropic_credentials() if include_llm is None else include_llm
+    include_llm = has_llm_credentials() if include_llm is None else include_llm
     results = []
     for cfg in ABLATIONS:
         if cfg.needs_llm and not include_llm:
-            results.append({"config": cfg.name, "skipped": "needs ANTHROPIC_API_KEY"})
+            results.append({"config": cfg.name, "skipped": "needs an LLM key"})
             continue
         llm_before = llm.LEDGER.cost()
         r = eval_retrieval(cfg, golden)
@@ -211,8 +211,10 @@ also correct)."""
 
 
 def eval_answers(limit: int | None = None, workers: int = 4) -> dict:
-    if not has_anthropic_credentials():
-        raise SystemExit("Set ANTHROPIC_API_KEY (in .env at the repo root) to run the answer evaluation.")
+    if not has_llm_credentials():
+        raise SystemExit(
+            "Set ANTHROPIC_API_KEY or OPENROUTER_API_KEY (in .env at the repo root) to run the answer evaluation."
+        )
     golden = load_golden()[:limit]
 
     def run(g: dict) -> dict:

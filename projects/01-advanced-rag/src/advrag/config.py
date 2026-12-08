@@ -22,6 +22,23 @@ MODEL_PRICES = {
 }
 
 
+def _default_provider() -> str:
+    if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
+        return "anthropic"
+    return "openrouter" if os.getenv("OPENROUTER_API_KEY") else "anthropic"
+
+
+# LLM_PROVIDER=anthropic (Claude, default when ANTHROPIC_API_KEY is set) or openrouter (free open models).
+PROVIDER = os.getenv("LLM_PROVIDER", _default_provider())
+
+# Free OpenRouter models, tried in order (OpenRouter falls back when one is rate-limited).
+OPENROUTER_MODELS = os.getenv(
+    "OPENROUTER_MODELS",
+    "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free,openrouter/free",
+).split(",")
+_OR = OPENROUTER_MODELS[0]
+
+
 @dataclass(frozen=True)
 class Settings:
     corpus_dir: Path = Path(os.getenv("CORPUS_DIR", REPO_ROOT / "company" / "corvane" / "docs"))
@@ -32,11 +49,12 @@ class Settings:
     embed_model: str = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
     rerank_model: str = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-base")
 
-    # Claude: answer model, and a cheaper helper model for query rewriting, HyDE and contextual chunking.
-    answer_model: str = os.getenv("ANSWER_MODEL", "claude-opus-5-5")
+    # Answer model, a cheaper helper (query rewriting, HyDE, grading, contextual chunks) and the eval judge.
+    provider: str = PROVIDER
+    answer_model: str = os.getenv("ANSWER_MODEL", "claude-opus-5-5" if PROVIDER == "anthropic" else _OR)
     answer_effort: str = os.getenv("ANSWER_EFFORT", "low")
-    helper_model: str = os.getenv("HELPER_MODEL", "claude-haiku-5-5")
-    judge_model: str = os.getenv("JUDGE_MODEL", "claude-sonnet-5-5")
+    helper_model: str = os.getenv("HELPER_MODEL", "claude-haiku-5-5" if PROVIDER == "anthropic" else _OR)
+    judge_model: str = os.getenv("JUDGE_MODEL", "claude-sonnet-5-5" if PROVIDER == "anthropic" else _OR)
 
     # Retrieval defaults (the "production" pipeline chosen from the ablation study).
     top_k: int = int(os.getenv("TOP_K", "5"))
@@ -51,5 +69,7 @@ class Settings:
 SETTINGS = Settings()
 
 
-def has_anthropic_credentials() -> bool:
+def has_llm_credentials() -> bool:
+    if PROVIDER == "openrouter":
+        return bool(os.getenv("OPENROUTER_API_KEY"))
     return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"))

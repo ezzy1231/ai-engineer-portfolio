@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from advrag import llm
-from advrag.config import SETTINGS, has_anthropic_credentials
+from advrag.config import SETTINGS, has_llm_credentials
 from advrag.evaluate import JUDGE_PROMPT, Verdict, load_golden
 from advrag.generate import answer as single_pass_answer
 
@@ -96,8 +96,10 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def evaluate(include_baseline_set: bool = True, workers: int = 4, limit: int | None = None) -> dict:
-    if not has_anthropic_credentials():
-        raise SystemExit("Set ANTHROPIC_API_KEY (in .env at the repo root) to run the evaluation.")
+    if not has_llm_credentials():
+        raise SystemExit(
+            "Set ANTHROPIC_API_KEY or OPENROUTER_API_KEY (in .env at the repo root) to run the evaluation."
+        )
     questions = [
         json.loads(x) for x in (EVAL_DIR / "agentic_golden.jsonl").read_text("utf-8").splitlines() if x
     ]

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from advrag import llm
-from advrag.config import has_anthropic_credentials
+from advrag.config import has_llm_credentials
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -41,8 +41,10 @@ def graph() -> dict:
 
 @app.post("/api/ask")
 def ask(req: AskRequest) -> StreamingResponse:
-    if not has_anthropic_credentials():
-        raise HTTPException(503, "ANTHROPIC_API_KEY is not configured on the server.")
+    if not has_llm_credentials():
+        raise HTTPException(
+            503, "No LLM key configured: set ANTHROPIC_API_KEY or OPENROUTER_API_KEY in .env."
+        )
 
     def events() -> Iterator[str]:
         t0, cost0 = time.perf_counter(), llm.LEDGER.cost()
