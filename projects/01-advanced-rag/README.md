@@ -115,7 +115,32 @@ reference answers (source: [`evals/build_golden.py`](evals/build_golden.py)):
 refusal on unanswerable questions, and leakage. Results are written to `evals/results/answer_eval.json`.
 
 <!-- ANSWERS:START -->
-_Run `uv run advrag eval-answers` with an `ANTHROPIC_API_KEY` to fill in this section._
+Run on free models: answers by **gpt-oss-120b** (Groq), graded by **Qwen 3.8 27B** (Groq), a different
+model family from the one it grades. 90 of 91 questions finished; one hit the free tier's daily token
+cap. Raw rows and judge reasons: [`evals/results/answer_eval.json`](evals/results/answer_eval.json).
+
+| Metric | Result |
+|---|---|
+| Correct, answerable questions (factual, trap, multi-hop, internal) | **87%** |
+| ↳ factual · trap · multi-hop · internal | 94% · 86% · 73% · 70% |
+| Faithful to the cited sources | **97%** |
+| Refused when the docs don't have the answer (10 questions) | **100%** |
+| Wrongly refused an answerable question | 1% (1 of 77) |
+| Internal information leaked in public mode | **0%** |
+| Latency p50 / p95 (laptop CPU retrieval + Groq) | 3.2 s / 5.4 s |
+| LLM cost | $0 (free tiers) |
+
+**What the misses show**
+
+- **Multi-hop and internal questions are the weak spot** (73% and 70%). Most misses aren't wrong
+  facts but *incomplete* ones: the SEV1 answer gave the 15-minute response time but left out the
+  30-minute update cadence; the risk-review answer dropped the "more than 5 business days" condition.
+  The judge counts a missing condition as wrong, which is the right standard for a support tool.
+- **Traps mostly work:** 6 of 7 superseded or confusable values were answered with the current value.
+  The miss gave the $10,000 per-payout maximum but not the $50,000 daily limit.
+- **Refusal works without hurting recall:** every unanswerable question was refused, and only one
+  answerable question was (a prohibited-business question whose answer is implied, not stated).
+- Multi-hop questions are the motivation for [project 02](../02-agentic-rag).
 <!-- ANSWERS:END -->
 
 ## Run it
@@ -123,7 +148,7 @@ _Run `uv run advrag eval-answers` with an `ANTHROPIC_API_KEY` to fill in this se
 ```bash
 cd projects/01-advanced-rag
 uv sync                                   # Python 3.12, CPU PyTorch
-cp ../../.env.example ../../.env         # add ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for free models
+cp ../../.env.example ../../.env         # add ANTHROPIC_API_KEY, or a free GROQ_API_KEY
                                           # (only needed for answers and LLM-based retrieval variants)
 
 uv run advrag search "how do I verify webhook signatures"   # retrieval only, no API key
@@ -143,7 +168,7 @@ src/advrag/
   chunking.py    fixed | markdown | parent_child
   retriever.py   Qdrant + BM25 + RRF + HyDE/multi-query + contextual retrieval + reranker
   generate.py    citations, refusal gate, streaming
-  llm.py         Claude (Anthropic SDK) or free models (OpenRouter): structured outputs, cost ledger
+  llm.py         Claude, or free models on Groq / Gemini / OpenRouter: structured outputs, cost ledger
   evaluate.py    retrieval ablations, leakage check, refusal calibration, LLM-judged answers
   api.py         FastAPI + SSE
 static/index.html  chat UI
@@ -160,9 +185,11 @@ evals/           golden set + results
   from unanswerable questions; the eval showed it doesn't (AUROC 0.80, heavy overlap). It now catches only
   clearly off-topic questions, and "I don't know" is the prompt's job, checked by the LLM judge.
 - **Local embeddings and reranker** keep retrieval free and private; only generation calls an API.
-- **Two LLM backends behind one interface.** Claude (Opus 5.5 answers, Sonnet 5.5 judge) is the
-  default; with only an `OPENROUTER_API_KEY` the same code runs on free open models
-  (`nvidia/nemotron-3.5-super-vl:free`, with OpenRouter fallbacks), so anyone can run the demo at no cost.
+- **One LLM interface, several providers.** Claude (Opus 5.5 answers, Sonnet 5.5 judge) is the default.
+  With a free Groq key instead, answers run on `gpt-oss-120b` and the eval judge on `qwen3.8-27b`, so
+  the judge is a different model family from the one it grades. (Gemini is supported too, but its free
+  tier allows about 20 requests a day per model, too few for a full eval.) Every model id names its
+  provider (`groq:openai/gpt-oss-120b`), so each role can be switched in `.env` without code changes.
 
 ## Limitations and next steps
 

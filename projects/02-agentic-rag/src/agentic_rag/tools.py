@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from advrag import llm
-from advrag.config import REPO_ROOT, SETTINGS
+from advrag.config import REPO_ROOT, SETTINGS, provider_of
 
 DB_PATH = REPO_ROOT / "company" / "corvane" / "data" / "corvane.db"
 MAX_ROWS = 50
@@ -105,8 +105,8 @@ not Corvane policy."""
 
 def web_search(question: str) -> dict:
     """Claude's server-side web search tool. Used only for general knowledge, never for Corvane facts."""
-    if SETTINGS.provider != "anthropic":
-        # Free OpenRouter models have no built-in web search; say so instead of answering from memory.
+    if provider_of(SETTINGS.answer_model) != "anthropic":
+        # The free providers have no built-in web search; say so instead of answering from memory.
         return {
             "text": "Web search is not enabled in the free-model configuration, so no web results "
             "are available. Tell the user this general question is outside Corvane's documentation.",

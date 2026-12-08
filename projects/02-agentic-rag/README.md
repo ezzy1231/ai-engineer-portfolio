@@ -83,7 +83,38 @@ p50/p95 latency, average steps and **cost per question**. The point is the trade
 the extra steps buy, and what they cost in time and money.
 
 <!-- RESULTS:START -->
-_Run `uv run agentic-rag eval` with an `ANTHROPIC_API_KEY` to fill in this section._
+Run on free models (gpt-oss-120b on Groq for both systems, Qwen 3.8 27B on Groq as judge) over the
+agentic question set. 15 of 18 questions finished for **both** systems (the rest hit the free tier's
+daily token cap), and only those are compared. Raw rows:
+[`evals/results/agent_vs_single_pass.json`](evals/results/agent_vs_single_pass.json).
+
+| | Single-pass RAG (project 01) | Agent (this project) |
+|---|---|---|
+| **Correct** | 33% | **67%** |
+| ↳ database questions (8) | 25% | **63%** |
+| ↳ multi-part questions (4) | 25% | **75%** |
+| ↳ should refuse (2) | 100% | 100% |
+| Faithful to sources | 93% | 87% |
+| Routing accuracy | n/a | 73% |
+| Latency p50 / p95 | 3.3 s / 5.7 s | 4.7 s / 10.8 s |
+| Avg. steps | 1 | 5.3 |
+| LLM cost | $0 (free tiers) | $0 (free tiers) |
+
+**What it shows**
+
+- **The agent doubles accuracy on the questions it was built for** (33% → 67%), for about 1.5 s more
+  at p50 and 5 LLM steps instead of 1. Single-pass RAG can't answer "why did *this merchant's* payout
+  fail?" at all, because the answer is in the database, not the docs.
+- **The router is the weakest link (73%).** It sent most multi-part questions to plain document search
+  instead of the decompose route. The answers were still mostly right, because hybrid retrieval often
+  covers every part, but routing is where a better model or few-shot examples would help most.
+- **Database misses are text-to-SQL misses.** For example, the query for Quill & Co's paused payouts
+  didn't select `kyc_status`, so the answer guessed the reason. A semantic layer (pre-tested queries)
+  is the production fix; see Limitations.
+- **Web questions score 0% on the free setup** because web search needs Claude's server-side tool; on
+  free models the agent says web search isn't enabled instead of answering from memory.
+- Faithfulness is slightly lower for the agent: combining SQL rows and docs gives the model more room
+  to add unsupported connecting sentences. The groundedness check catches some, not all.
 <!-- RESULTS:END -->
 
 The control flow is also unit-tested with a fake LLM ([`tests/test_graph.py`](tests/test_graph.py)):
@@ -95,7 +126,7 @@ out, ungrounded answers are regenerated, and destructive SQL is rejected.
 ```bash
 cd projects/02-agentic-rag
 uv sync
-cp ../../.env.example ../../.env   # add ANTHROPIC_API_KEY, or OPENROUTER_API_KEY for free models
+cp ../../.env.example ../../.env   # add ANTHROPIC_API_KEY, or a free GROQ_API_KEY
 
 uv run agentic-rag ask "Why did Peakline Fitness's most recent payout fail?" --audience internal
 uv run agentic-rag ask "For US card payments: refund timing, dispute deadline and payout timing?"

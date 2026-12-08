@@ -29,3 +29,6 @@ Thumbs.db
 # Local indexes / caches
 .index/
 .cache/
+
+# Eval progress (resumable runs)
+*.progress.jsonl

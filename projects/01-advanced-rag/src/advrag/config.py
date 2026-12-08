@@ -25,10 +25,16 @@ MODEL_PRICES = {
 def _default_provider() -> str:
     if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
         return "anthropic"
+    if os.getenv("GROQ_API_KEY"):
+        return "groq"
     return "openrouter" if os.getenv("OPENROUTER_API_KEY") else "anthropic"
 
 
-# LLM_PROVIDER=anthropic (Claude, default when ANTHROPIC_API_KEY is set) or openrouter (free open models).
+# LLM_PROVIDER picks the default answer/helper models:
+#   anthropic   Claude (default when ANTHROPIC_API_KEY is set)
+#   groq        free open models on Groq: gpt-oss answers, Qwen judge (a different model family)
+#   openrouter  free open models via OpenRouter
+# Any model can also be set directly with a provider prefix, e.g. JUDGE_MODEL=gemini:gemini-3.5-flash.
 PROVIDER = os.getenv("LLM_PROVIDER", _default_provider())
 
 # Free OpenRouter models, tried in order (OpenRouter falls back when one is rate-limited).
@@ -36,7 +42,19 @@ OPENROUTER_MODELS = os.getenv(
     "OPENROUTER_MODELS",
     "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free,openrouter/free",
 ).split(",")
-_OR = OPENROUTER_MODELS[0]
+
+_DEFAULTS = {
+    "anthropic": ("claude-opus-5-5", "claude-haiku-5-5", "claude-sonnet-5-5"),
+    "groq": (
+        "groq:openai/gpt-oss-120b",
+        "groq:openai/gpt-oss-20b",
+        # Gemini works too (JUDGE_MODEL=gemini:gemini-3.5-flash), but its free tier allows only
+        # ~20 requests/day per model, too few for a 91-question eval. Each Groq model has ~1,000/day.
+        "groq:qwen/qwen3.8-27b",
+    ),
+    "openrouter": (f"openrouter:{OPENROUTER_MODELS[0]}",) * 3,
+}
+_ANSWER, _HELPER, _JUDGE = _DEFAULTS.get(PROVIDER, _DEFAULTS["anthropic"])
 
 
 @dataclass(frozen=True)
@@ -51,10 +69,10 @@ class Settings:
 
     # Answer model, a cheaper helper (query rewriting, HyDE, grading, contextual chunks) and the eval judge.
     provider: str = PROVIDER
-    answer_model: str = os.getenv("ANSWER_MODEL", "claude-opus-5-5" if PROVIDER == "anthropic" else _OR)
+    answer_model: str = os.getenv("ANSWER_MODEL", _ANSWER)
     answer_effort: str = os.getenv("ANSWER_EFFORT", "low")
-    helper_model: str = os.getenv("HELPER_MODEL", "claude-haiku-5-5" if PROVIDER == "anthropic" else _OR)
-    judge_model: str = os.getenv("JUDGE_MODEL", "claude-sonnet-5-5" if PROVIDER == "anthropic" else _OR)
+    helper_model: str = os.getenv("HELPER_MODEL", _HELPER)
+    judge_model: str = os.getenv("JUDGE_MODEL", _JUDGE)
 
     # Retrieval defaults (the "production" pipeline chosen from the ablation study).
     top_k: int = int(os.getenv("TOP_K", "5"))
@@ -69,7 +87,22 @@ class Settings:
 SETTINGS = Settings()
 
 
+PROVIDER_KEYS = {
+    "groq": ("GROQ_API_KEY",),
+    "gemini": ("GEMINI_API_KEY",),
+    "openrouter": ("OPENROUTER_API_KEY",),
+    "anthropic": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"),
+}
+
+
+def provider_of(model: str) -> str:
+    """`groq:openai/gpt-oss-120b` -> groq. Unprefixed Claude ids use Anthropic; other ids use OpenRouter."""
+    prefix = model.split(":", 1)[0]
+    if prefix in PROVIDER_KEYS and ":" in model:
+        return prefix
+    return "anthropic" if model.startswith("claude") else "openrouter"
+
+
 def has_llm_credentials() -> bool:
-    if PROVIDER == "openrouter":
-        return bool(os.getenv("OPENROUTER_API_KEY"))
-    return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"))
+    models = (SETTINGS.answer_model, SETTINGS.helper_model, SETTINGS.judge_model)
+    return all(any(os.getenv(k) for k in PROVIDER_KEYS[provider_of(m)]) for m in models)

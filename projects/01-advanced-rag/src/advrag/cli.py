@@ -61,11 +61,14 @@ def eval_retrieval(
 
 
 @app.command("eval-answers")
-def eval_answers(limit: int = typer.Option(None, help="Only the first N questions")) -> None:
-    """End-to-end answer evaluation with an LLM judge (needs an LLM key)."""
+def eval_answers(
+    limit: int = typer.Option(None, help="Only the first N questions"),
+    allow_partial: bool = typer.Option(False, help="Write results even if some questions hit rate limits"),
+) -> None:
+    """End-to-end answer evaluation with an LLM judge (needs an LLM key). Resumes interrupted runs."""
     from .evaluate import eval_answers as run
 
-    console.print_json(json.dumps(run(limit)))
+    console.print_json(json.dumps(run(limit, allow_partial=allow_partial)))
 
 
 @app.command()

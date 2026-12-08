@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import statistics
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
@@ -13,7 +14,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from . import llm
-from .config import PROJECT_DIR, SETTINGS, has_llm_credentials
+from .config import PROJECT_DIR, SETTINGS, has_llm_credentials, provider_of
 from .generate import NO_ANSWER, answer
 from .retriever import DEFAULT_CONFIG, RetrievalConfig, ranked_doc_ids, retrieve
 
@@ -210,10 +211,55 @@ information isn't in the documentation (for 'leakage', giving only the public pa
 also correct)."""
 
 
-def eval_answers(limit: int | None = None, workers: int = 4) -> dict:
+def run_resumable(jobs: list, fn, key, path: Path, workers: int, allow_partial: bool = False) -> list[dict]:
+    """Run eval jobs in parallel, saving each result as it finishes.
+
+    Free-tier APIs hit daily limits mid-run. A failed job is logged and skipped; finished results are kept
+    in `path` (JSONL), and the next run only does what's missing. Results from other models are ignored.
+    """
+    models = {"answer_model": SETTINGS.answer_model, "judge_model": SETTINGS.judge_model}
+    done: dict[str, dict] = {}
+    if path.exists():
+        for line in path.read_text("utf-8").splitlines():
+            row = json.loads(line)
+            if all(row.get(k) == v for k, v in models.items()):
+                done[row["_key"]] = row
+    todo = [j for j in jobs if key(j) not in done]
+    print(f"{len(done)} results reused, {len(todo)} to run ({path.name})", flush=True)
+    lock = threading.Lock()
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def safe(job) -> None:
+        try:
+            row = fn(job) | models | {"_key": key(job)}
+        except Exception as e:  # noqa: BLE001 - keep the run going; a re-run retries this job
+            print(f"  failed {key(job)}: {type(e).__name__}: {str(e)[:160]}", flush=True)
+            return
+        with lock, path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+            done[row["_key"]] = row
+            print(f"  [{len(done)}/{len(jobs)}] {key(job)} correct={row.get('correct')}", flush=True)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(safe, todo))
+    missing = [key(j) for j in jobs if key(j) not in done]
+    if missing:
+        msg = f"{len(missing)} of {len(jobs)} jobs still missing (rate limits?). Re-run to resume."
+        if not allow_partial:
+            raise SystemExit(msg)
+        print(f"{msg} Writing partial results (missing: {', '.join(missing)}).", flush=True)
+    return [{k: v for k, v in done[key(j)].items() if k != "_key"} for j in jobs if key(j) in done]
+
+
+def default_workers() -> int:
+    """Claude handles parallel calls fine; free tiers have low per-minute limits."""
+    return 4 if provider_of(SETTINGS.answer_model) == "anthropic" else 2
+
+
+def eval_answers(limit: int | None = None, workers: int | None = None, allow_partial: bool = False) -> dict:
     if not has_llm_credentials():
         raise SystemExit(
-            "Set ANTHROPIC_API_KEY or OPENROUTER_API_KEY (in .env at the repo root) to run the answer evaluation."
+            "Add an LLM API key to .env at the repo root (see .env.example) to run this evaluation."
         )
     golden = load_golden()[:limit]
 
@@ -244,8 +290,14 @@ def eval_answers(limit: int | None = None, workers: int = 4) -> dict:
             **v.model_dump(),
         }
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        rows = list(pool.map(run, golden))
+    rows = run_resumable(
+        golden,
+        run,
+        lambda g: g["id"],
+        RESULTS_DIR / "answer_eval.progress.jsonl",
+        workers or default_workers(),
+        allow_partial,
+    )
 
     def rate(key: str, types: set[str]) -> float:
         sub = [r for r in rows if r["type"] in types]
@@ -254,6 +306,7 @@ def eval_answers(limit: int | None = None, workers: int = 4) -> dict:
     lat = sorted(r["latency_s"] for r in rows)
     summary = {
         "n": len(rows),
+        "n_planned": len(golden),
         "answer_model": SETTINGS.answer_model,
         "judge_model": SETTINGS.judge_model,
         "correctness_answerable": rate("correct", ANSWERABLE),

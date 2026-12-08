@@ -70,3 +70,9 @@ def test_refusal_gate():
 def test_prompt_wraps_sources():
     p = build_prompt("q?", [Source(1, "d", "T", "S", "/p", "public", 0.9, "body")])
     assert '<source id="1" title="T" path="/p">' in p and p.endswith("Question: q?")
+
+
+def test_native_citations_are_normalized():
+    from advrag.llm import _fix_citations
+
+    assert _fix_citations("fee is 2.7% 【4†L1-L4】 and 【12†source】.") == "fee is 2.7% [4] and [12]."

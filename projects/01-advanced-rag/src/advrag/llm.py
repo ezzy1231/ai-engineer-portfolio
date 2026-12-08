@@ -1,8 +1,10 @@
 """One place for LLM calls: models, fallbacks, streaming, structured output and cost tracking.
 
-Two providers share the same three functions (complete, stream, parse):
-- anthropic:  Claude through the Anthropic SDK (default when ANTHROPIC_API_KEY is set)
-- openrouter: free open models through OpenRouter's OpenAI-compatible API (when only OPENROUTER_API_KEY is set)
+Every model id names its provider, and the same three functions (complete, stream, parse) serve all of them:
+- anthropic:   Claude through the Anthropic SDK (`claude-opus-5-5`)
+- groq:        free open models through Groq's OpenAI-compatible API (`groq:openai/gpt-oss-120b`)
+- gemini:      Gemini through Google's OpenAI-compatible API (`gemini:gemini-3.5-flash`)
+- openrouter:  free open models through OpenRouter (`openrouter:nvidia/nemotron-3.5-super-vl:free`)
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import TypeVar
 import anthropic
 from pydantic import BaseModel
 
-from .config import MODEL_PRICES, OPENROUTER_MODELS, PROVIDER
+from .config import MODEL_PRICES, OPENROUTER_MODELS, provider_of
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -83,9 +85,14 @@ class RefusalError(RuntimeError):
     pass
 
 
-# ---------------------------------------------------------------- OpenRouter (free open models)
-OPENROUTER_URL = "https://openrouter.ai/api/v1"
-_or_client = None
+# ---------------------------------------------------------------- OpenAI-compatible providers (free tiers)
+OPENAI_COMPATIBLE = {
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+}
+_oa_clients: dict = {}
+_oa_lock = threading.Lock()
 
 
 @dataclass
@@ -94,71 +101,106 @@ class _Usage:
     output_tokens: int = 0
 
 
-def or_client():
-    global _or_client
-    if _or_client is None:
-        from openai import OpenAI
+def oa_client(provider: str):
+    with _oa_lock:
+        if provider not in _oa_clients:
+            from openai import OpenAI
 
-        _or_client = OpenAI(
-            api_key=os.environ["OPENROUTER_API_KEY"],
-            base_url=OPENROUTER_URL,
-            max_retries=6,  # free models are often rate-limited; the SDK backs off and retries 429s
-            default_headers={"X-Title": "Corvane RAG portfolio"},
-        )
-    return _or_client
+            url, key = OPENAI_COMPATIBLE[provider]
+            _oa_clients[provider] = OpenAI(
+                api_key=os.environ[key],
+                base_url=url,
+                max_retries=8,  # free tiers rate-limit per minute; the SDK honors retry-after and backs off
+                default_headers={"X-Title": "Corvane RAG portfolio"} if provider == "openrouter" else None,
+            )
+        return _oa_clients[provider]
 
 
-def _or_messages(prompt: str, system: str | None) -> list[dict]:
+def _model_id(model: str) -> str:
+    """Strip the provider prefix: `groq:openai/gpt-oss-120b` -> `openai/gpt-oss-120b`."""
+    p = provider_of(model)
+    return model.split(":", 1)[1] if model.startswith(f"{p}:") else model
+
+
+# gpt-oss sometimes cites in its native format (【4†L1-L4】) instead of the [4] the prompt asks for.
+_NATIVE_CITE = re.compile(r"【(\d+)†[^】]*】")
+
+
+def _fix_citations(text: str) -> str:
+    return _NATIVE_CITE.sub(r"[\1]", text)
+
+
+def _oa_messages(prompt: str, system: str | None) -> list[dict]:
     msgs = [{"role": "system", "content": system}] if system else []
     return msgs + [{"role": "user", "content": prompt}]
 
 
-def _or_extra(model: str) -> dict:
-    """OpenRouter model fallbacks: if the first free model is rate-limited, try the next."""
-    fallbacks = [m for m in OPENROUTER_MODELS if m != model]
-    return {
-        "models": [model, *fallbacks][:3],
-        "reasoning": {"effort": os.getenv("OPENROUTER_REASONING", "low")},
-    }
+def _oa_kwargs(provider: str, model_id: str, max_tokens: int) -> dict:
+    """Per-provider request options: reasoning effort, token budget, fallbacks."""
+    effort = os.getenv("REASONING_EFFORT", "low")
+    if provider == "openrouter":
+        # If the first free model is rate-limited, OpenRouter tries the next one.
+        fallbacks = [m for m in OPENROUTER_MODELS if m != model_id]
+        return {
+            "max_tokens": max(max_tokens, 4000),  # reasoning models spend tokens before answering
+            "extra_body": {"models": [model_id, *fallbacks][:3], "reasoning": {"effort": effort}},
+        }
+    if provider == "groq":
+        kw: dict = {"max_tokens": min(max(max_tokens, 1500), 3000)}  # free tier: 8K tokens/minute per model
+        if "gpt-oss" in model_id:
+            kw["reasoning_effort"] = effort
+        elif "qwen3" in model_id:
+            kw["reasoning_effort"] = "none"
+        return kw
+    return {"max_tokens": max(max_tokens, 4000), "reasoning_effort": effort}  # gemini
 
 
-def _or_usage(resp) -> _Usage:
+def _oa_usage(resp) -> _Usage:
     u = getattr(resp, "usage", None)
     return _Usage(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
 
 
-def _or_complete(prompt: str, model: str, system: str | None, max_tokens: int, response_format=None) -> str:
+def _oa_complete(prompt: str, model: str, system: str | None, max_tokens: int, response_format=None) -> str:
+    provider, model_id = provider_of(model), _model_id(model)
+    kw = _oa_kwargs(provider, model_id, max_tokens)
+    if response_format:
+        kw["response_format"] = response_format
     t0 = time.perf_counter()
-    kw = {"response_format": response_format} if response_format else {}
-    resp = or_client().chat.completions.create(
-        model=model,
-        messages=_or_messages(prompt, system),
-        max_tokens=max(max_tokens, 4000),  # reasoning models spend tokens before answering
-        extra_body=_or_extra(model),
-        **kw,
+    resp = oa_client(provider).chat.completions.create(
+        model=model_id, messages=_oa_messages(prompt, system), **kw
     )
-    LEDGER.record(model, _or_usage(resp), time.perf_counter() - t0)
+    LEDGER.record(model, _oa_usage(resp), time.perf_counter() - t0)
     if not resp.choices:
-        raise RuntimeError(f"OpenRouter returned no choices: {resp}")
-    return (resp.choices[0].message.content or "").strip()
+        raise RuntimeError(f"{provider} returned no choices: {resp}")
+    return _fix_citations(resp.choices[0].message.content or "").strip()
 
 
-def _or_stream(prompt: str, model: str, system: str | None, max_tokens: int) -> Iterator[str]:
+def _oa_stream(prompt: str, model: str, system: str | None, max_tokens: int) -> Iterator[str]:
+    provider, model_id = provider_of(model), _model_id(model)
     t0 = time.perf_counter()
     usage = _Usage()
-    events = or_client().chat.completions.create(
-        model=model,
-        messages=_or_messages(prompt, system),
-        max_tokens=max(max_tokens, 4000),
+    events = oa_client(provider).chat.completions.create(
+        model=model_id,
+        messages=_oa_messages(prompt, system),
         stream=True,
         stream_options={"include_usage": True},
-        extra_body=_or_extra(model),
+        **_oa_kwargs(provider, model_id, max_tokens),
     )
+    pending = ""  # hold back text while a native citation (【...】) is still open
     for ev in events:
         if getattr(ev, "usage", None):
-            usage = _or_usage(ev)
+            usage = _oa_usage(ev)
         if ev.choices and ev.choices[0].delta and ev.choices[0].delta.content:
-            yield ev.choices[0].delta.content
+            pending += ev.choices[0].delta.content
+            cut = pending.rfind("【")
+            if cut == -1 or "】" in pending[cut:]:
+                yield _fix_citations(pending)
+                pending = ""
+            elif cut > 0:
+                yield _fix_citations(pending[:cut])
+                pending = pending[cut:]
+    if pending:
+        yield _fix_citations(pending)
     LEDGER.record(model, usage, time.perf_counter() - t0)
 
 
@@ -176,9 +218,12 @@ def _first_json_object(text: str) -> str:
     raise ValueError("unterminated JSON object")
 
 
-def _or_parse(prompt: str, output_format: type[T], model: str, system: str | None, max_tokens: int) -> T:
+def _oa_parse(prompt: str, output_format: type[T], model: str, system: str | None, max_tokens: int) -> T:
     schema = output_format.model_json_schema()
-    fmt = {"type": "json_schema", "json_schema": {"name": output_format.__name__, "schema": schema}}
+    if provider_of(model) == "openrouter":
+        fmt = {"type": "json_schema", "json_schema": {"name": output_format.__name__, "schema": schema}}
+    else:  # JSON mode is supported more widely than full schemas; Pydantic validates the result
+        fmt = {"type": "json_object"}
     instruction = f"\n\nRespond with only a JSON object matching this JSON schema:\n{json.dumps(schema)}"
     last_error: Exception | None = None
     for _ in range(3):
@@ -187,7 +232,7 @@ def _or_parse(prompt: str, output_format: type[T], model: str, system: str | Non
             if last_error
             else ""
         )
-        text = _or_complete(prompt + instruction + extra, model, system, max_tokens, response_format=fmt)
+        text = _oa_complete(prompt + instruction + extra, model, system, max_tokens, response_format=fmt)
         try:
             return output_format.model_validate_json(_first_json_object(text))
         except ValueError as e:  # pydantic.ValidationError is a ValueError
@@ -220,8 +265,8 @@ def complete(
     effort: str | None = "low",
 ) -> str:
     """Single non-streaming call that returns the text answer."""
-    if PROVIDER == "openrouter":
-        return _or_complete(prompt, model, system, max_tokens)
+    if provider_of(model) != "anthropic":
+        return _oa_complete(prompt, model, system, max_tokens)
     kw = _request_kwargs(model, effort)
     if system:
         kw["system"] = system
@@ -242,8 +287,8 @@ def stream(
     effort: str | None = "low",
 ) -> Iterator[str]:
     """Yield text deltas as they arrive; records usage when the stream ends."""
-    if PROVIDER == "openrouter":
-        yield from _or_stream(prompt, model, system, max_tokens)
+    if provider_of(model) != "anthropic":
+        yield from _oa_stream(prompt, model, system, max_tokens)
         return
     kw = _request_kwargs(model, effort)
     if system:
@@ -269,8 +314,8 @@ def parse(
     effort: str | None = "low",
 ) -> T:
     """Structured output validated against a Pydantic model."""
-    if PROVIDER == "openrouter":
-        return _or_parse(prompt, output_format, model, system, max_tokens)
+    if provider_of(model) != "anthropic":
+        return _oa_parse(prompt, output_format, model, system, max_tokens)
     kw: dict = {"output_config": {"effort": effort}} if effort else {}
     if system:
         kw["system"] = system

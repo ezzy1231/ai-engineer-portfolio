@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 import statistics
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from advrag import llm
 from advrag.config import SETTINGS, has_llm_credentials
-from advrag.evaluate import JUDGE_PROMPT, Verdict, load_golden
+from advrag.evaluate import JUDGE_PROMPT, Verdict, default_workers, load_golden, run_resumable
 from advrag.generate import answer as single_pass_answer
 
 from .graph import run as agent_run
@@ -95,10 +94,15 @@ def summarize(rows: list[dict]) -> dict:
     return out
 
 
-def evaluate(include_baseline_set: bool = True, workers: int = 4, limit: int | None = None) -> dict:
+def evaluate(
+    include_baseline_set: bool = True,
+    workers: int | None = None,
+    limit: int | None = None,
+    allow_partial: bool = False,
+) -> dict:
     if not has_llm_credentials():
         raise SystemExit(
-            "Set ANTHROPIC_API_KEY or OPENROUTER_API_KEY (in .env at the repo root) to run the evaluation."
+            "Add an LLM API key to .env at the repo root (see .env.example) to run this evaluation."
         )
     questions = [
         json.loads(x) for x in (EVAL_DIR / "agentic_golden.jsonl").read_text("utf-8").splitlines() if x
@@ -107,9 +111,20 @@ def evaluate(include_baseline_set: bool = True, workers: int = 4, limit: int | N
         questions += load_golden(BASELINE_GOLDEN)
     questions = questions[:limit]
     jobs = [(s, g) for g in questions for s in ("single_pass", "agent")]
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        rows = list(pool.map(lambda job: run_system(*job), jobs))
-    summary = summarize(rows)
+    rows = run_resumable(
+        jobs,
+        lambda job: run_system(*job),
+        lambda job: f"{job[1]['id']}:{job[0]}",
+        RESULTS_DIR / "agent_eval.progress.jsonl",
+        workers or default_workers(),
+        allow_partial,
+    )
+    # Compare like with like: keep only questions that both systems finished.
+    finished = {r["id"] for r in rows if r["system"] == "agent"} & {
+        r["id"] for r in rows if r["system"] == "single_pass"
+    }
+    rows = [r for r in rows if r["id"] in finished]
+    summary = summarize(rows) | {"n_questions": len(finished), "n_planned": len(questions)}
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     (RESULTS_DIR / "agent_vs_single_pass.json").write_text(
         json.dumps({"summary": summary, "rows": rows}, indent=2)
