@@ -13,15 +13,18 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 import numpy as np
-from qdrant_client import QdrantClient, models
 from rank_bm25 import BM25Okapi
 
 from . import llm
 from .chunking import Chunk, chunk
 from .config import SETTINGS
 from .corpus import Document, load_corpus
+
+if TYPE_CHECKING:
+    from qdrant_client import QdrantClient
 
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 STOPWORDS = {
@@ -105,6 +108,10 @@ class Hit:
 # ---------------------------------------------------------------- models (loaded once)
 @lru_cache(maxsize=1)
 def embedder():
+    if SETTINGS.model_runtime == "onnx":
+        from fastembed import TextEmbedding
+
+        return TextEmbedding(SETTINGS.embed_model, cache_dir=SETTINGS.model_cache_dir)
     from sentence_transformers import SentenceTransformer
 
     return SentenceTransformer(SETTINGS.embed_model)
@@ -112,6 +119,10 @@ def embedder():
 
 @lru_cache(maxsize=1)
 def reranker():
+    if SETTINGS.model_runtime == "onnx":
+        from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+        return TextCrossEncoder(SETTINGS.onnx_rerank_model, cache_dir=SETTINGS.model_cache_dir)
     from sentence_transformers import CrossEncoder
 
     return CrossEncoder(SETTINGS.rerank_model, max_length=512)
@@ -119,7 +130,19 @@ def reranker():
 
 def embed(texts: list[str], is_query: bool = False) -> np.ndarray:
     prefix = BGE_QUERY_PREFIX if is_query and "bge" in SETTINGS.embed_model.lower() else ""
-    return embedder().encode([prefix + t for t in texts], normalize_embeddings=True, batch_size=32)
+    texts = [prefix + t for t in texts]
+    if SETTINGS.model_runtime == "onnx":
+        vecs = np.array(list(embedder().embed(texts, batch_size=32)), dtype=np.float32)
+        return vecs / np.linalg.norm(vecs, axis=1, keepdims=True)
+    return embedder().encode(texts, normalize_embeddings=True, batch_size=32)
+
+
+def rerank_scores(query: str, texts: list[str]) -> np.ndarray:
+    """Cross-encoder relevance probabilities in [0, 1]."""
+    if SETTINGS.model_runtime == "onnx":
+        logits = np.array(list(reranker().rerank(query, texts)), dtype=np.float32)
+        return 1 / (1 + np.exp(-logits))
+    return np.asarray(reranker().predict([(query, t) for t in texts]))
 
 
 def tokenize(text: str) -> list[str]:
@@ -167,7 +190,7 @@ def add_context(chunks: list[Chunk], docs: list[Document]) -> list[Chunk]:
 
 # ---------------------------------------------------------------- index
 class Index:
-    """One chunking strategy indexed two ways: Qdrant (dense vectors) and BM25 (keywords)."""
+    """One chunking strategy indexed two ways: dense vectors (Qdrant, or NumPy when serverless) and BM25."""
 
     _qdrant: QdrantClient | None = None
 
@@ -181,6 +204,8 @@ class Index:
 
     @classmethod
     def qdrant(cls) -> QdrantClient:
+        from qdrant_client import QdrantClient
+
         with _LOCK:  # local Qdrant allows one client per folder; share it across threads
             if cls._qdrant is None:
                 SETTINGS.index_dir.mkdir(parents=True, exist_ok=True)
@@ -196,6 +221,10 @@ class Index:
         return h.hexdigest()[:16]
 
     def _build_dense(self) -> None:
+        if SETTINGS.vector_store == "numpy":
+            return self._build_numpy()
+        from qdrant_client import models
+
         q = self.qdrant()
         fp_file = SETTINGS.index_dir / f"{self.collection}.fingerprint"
         fp = self._fingerprint()
@@ -219,7 +248,32 @@ class Index:
         )
         fp_file.write_text(fp)
 
+    def _build_numpy(self) -> None:
+        """Vectors in one .npz file, precomputed by `advrag export-vectors` (read-only at serve time)."""
+        path = SETTINGS.index_dir / f"{self.collection}.npz"
+        fp = self._fingerprint()
+        if path.exists():
+            data = np.load(path)
+            if str(data["fingerprint"]) == fp:
+                self.vectors = data["vectors"].astype(np.float32)
+                return
+        self.vectors = np.asarray(embed([c.text for c in self.chunks]), dtype=np.float32)
+        SETTINGS.index_dir.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(path, vectors=self.vectors, fingerprint=np.array(fp))
+
     def dense(self, query_vec: np.ndarray, k: int, audience: str) -> list[tuple[str, float]]:
+        if SETTINGS.vector_store == "numpy":
+            scores = self.vectors @ np.asarray(query_vec, dtype=np.float32)
+            out = []
+            for i in np.argsort(-scores):
+                if audience == "public" and self.chunks[i].audience != "public":
+                    continue
+                out.append((self.chunks[i].id, float(scores[i])))
+                if len(out) == k:
+                    break
+            return out
+        from qdrant_client import models
+
         flt = None
         if audience == "public":
             flt = models.Filter(
@@ -333,9 +387,9 @@ def retrieve(query: str, cfg: RetrievalConfig | None = None, audience: str = "pu
         hits = unique
 
     if cfg.rerank and hits:
-        logits = reranker().predict([(query, h.chunk.context_text[:2000]) for h in hits])
-        for h, s in zip(hits, logits, strict=True):
-            h.relevance = float(s)  # CrossEncoder already applies a sigmoid for 1-label models
+        probs = rerank_scores(query, [h.chunk.context_text[:2000] for h in hits])
+        for h, p in zip(hits, probs, strict=True):
+            h.relevance = float(p)
         hits.sort(key=lambda h: -(h.relevance or 0.0))
     return hits[: cfg.top_k]
 

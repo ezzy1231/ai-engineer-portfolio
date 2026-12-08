@@ -66,6 +66,12 @@ class Settings:
     # Embeddings + reranker run locally (no API key needed for retrieval).
     embed_model: str = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
     rerank_model: str = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-base")
+    # Serverless deployment (Vercel): ONNX models instead of PyTorch, and precomputed vectors searched
+    # with NumPy instead of a Qdrant folder. Same embedding model, so the vectors are the same.
+    model_runtime: str = os.getenv("MODEL_RUNTIME", "torch")  # torch | onnx
+    vector_store: str = os.getenv("VECTOR_STORE", "qdrant")  # qdrant | numpy
+    onnx_rerank_model: str = os.getenv("ONNX_RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
+    model_cache_dir: str | None = os.getenv("MODEL_CACHE_DIR")
 
     # Answer model, a cheaper helper (query rewriting, HyDE, grading, contextual chunks) and the eval judge.
     provider: str = PROVIDER

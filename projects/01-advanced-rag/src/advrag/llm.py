@@ -110,7 +110,9 @@ def oa_client(provider: str):
             _oa_clients[provider] = OpenAI(
                 api_key=os.environ[key],
                 base_url=url,
-                max_retries=8,  # free tiers rate-limit per minute; the SDK honors retry-after and backs off
+                # Free tiers rate-limit per minute; the SDK honors retry-after and backs off. With fallback
+                # models configured, fail over quickly instead (daily limits don't clear with retries).
+                max_retries=2 if os.getenv("FALLBACK_MODELS") else 8,
                 default_headers={"X-Title": "Corvane RAG portfolio"} if provider == "openrouter" else None,
             )
         return _oa_clients[provider]
@@ -123,7 +125,7 @@ def _model_id(model: str) -> str:
 
 
 # gpt-oss sometimes cites in its native format (【4†L1-L4】) instead of the [4] the prompt asks for.
-_NATIVE_CITE = re.compile(r"【(\d+)†[^】]*】")
+_NATIVE_CITE = re.compile(r"【(\d+)(?:†[^】]*)?】")
 
 
 def _fix_citations(text: str) -> str:
@@ -204,6 +206,65 @@ def _oa_stream(prompt: str, model: str, system: str | None, max_tokens: int) -> 
     LEDGER.record(model, usage, time.perf_counter() - t0)
 
 
+# ---------------------------------------------------------------- fallbacks (public demo)
+def _fallback_chain(model: str) -> list[str]:
+    """`model`, then FALLBACK_MODELS (comma-separated) that have a key. Off unless FALLBACK_MODELS is set,
+    so evaluations always measure the one model they report."""
+    extra = [m.strip() for m in os.getenv("FALLBACK_MODELS", "").split(",") if m.strip()]
+    chain = [model, *(m for m in extra if m != model)]
+    return [
+        m for m in chain if provider_of(m) == "anthropic" or os.getenv(OPENAI_COMPATIBLE[provider_of(m)][1])
+    ]
+
+
+def _retryable(e: Exception) -> bool:
+    from openai import APIConnectionError, InternalServerError, RateLimitError
+
+    return isinstance(e, RateLimitError | InternalServerError | APIConnectionError)
+
+
+def _oa_with_fallbacks(fn, model: str, *args, **kwargs):
+    last: Exception | None = None
+    for m in _fallback_chain(model):
+        try:
+            return fn(m, *args, **kwargs)
+        except Exception as e:
+            if not _retryable(e):
+                raise
+            last = e
+    raise last  # type: ignore[misc]
+
+
+def _oa_stream_with_fallbacks(prompt: str, model: str, system: str | None, max_tokens: int) -> Iterator[str]:
+    last: Exception | None = None
+    for m in _fallback_chain(model):
+        gen = _oa_stream(prompt, m, system, max_tokens)
+        try:
+            first = next(gen)  # the request (and any rate-limit error) happens here
+        except StopIteration:
+            return
+        except Exception as e:
+            if not _retryable(e):
+                raise
+            last = e
+            continue
+        yield first
+        yield from gen
+        return
+    raise last  # type: ignore[misc]
+
+
+def friendly_error(e: Exception) -> str:
+    from openai import RateLimitError
+
+    if isinstance(e, RateLimitError | anthropic.RateLimitError):
+        return (
+            "The free AI models behind this demo have hit their usage limit for now. "
+            "Please try again in a few minutes."
+        )
+    return "Something went wrong while generating the answer. Please try again."
+
+
 def _first_json_object(text: str) -> str:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.MULTILINE).strip()
     start = text.find("{")
@@ -266,7 +327,7 @@ def complete(
 ) -> str:
     """Single non-streaming call that returns the text answer."""
     if provider_of(model) != "anthropic":
-        return _oa_complete(prompt, model, system, max_tokens)
+        return _oa_with_fallbacks(lambda m: _oa_complete(prompt, m, system, max_tokens), model)
     kw = _request_kwargs(model, effort)
     if system:
         kw["system"] = system
@@ -288,7 +349,7 @@ def stream(
 ) -> Iterator[str]:
     """Yield text deltas as they arrive; records usage when the stream ends."""
     if provider_of(model) != "anthropic":
-        yield from _oa_stream(prompt, model, system, max_tokens)
+        yield from _oa_stream_with_fallbacks(prompt, model, system, max_tokens)
         return
     kw = _request_kwargs(model, effort)
     if system:
@@ -315,7 +376,7 @@ def parse(
 ) -> T:
     """Structured output validated against a Pydantic model."""
     if provider_of(model) != "anthropic":
-        return _oa_parse(prompt, output_format, model, system, max_tokens)
+        return _oa_with_fallbacks(lambda m: _oa_parse(prompt, output_format, m, system, max_tokens), model)
     kw: dict = {"output_config": {"effort": effort}} if effort else {}
     if system:
         kw["system"] = system

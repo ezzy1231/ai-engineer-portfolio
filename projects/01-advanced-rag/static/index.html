@@ -153,7 +153,7 @@ $("#ask").onsubmit = async (e) => {
   card.scrollIntoView({ behavior: "smooth" });
   let text = "", sources = [];
   try {
-    const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+    const res = await fetch("api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
                                           body: JSON.stringify({ question, audience: mode }) });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";

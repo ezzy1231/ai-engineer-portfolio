@@ -76,3 +76,15 @@ def test_native_citations_are_normalized():
     from advrag.llm import _fix_citations
 
     assert _fix_citations("fee is 2.7% 【4†L1-L4】 and 【12†source】.") == "fee is 2.7% [4] and [12]."
+    assert _fix_citations("raised to 100 【2】.") == "raised to 100 [2]."
+
+
+def test_fallback_chain_skips_providers_without_keys(monkeypatch):
+    from advrag import llm
+
+    monkeypatch.setenv("FALLBACK_MODELS", "groq:b, gemini:c, groq:a")
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert llm._fallback_chain("groq:a") == ["groq:a", "groq:b"]
+    monkeypatch.delenv("FALLBACK_MODELS")
+    assert llm._fallback_chain("groq:a") == ["groq:a"]

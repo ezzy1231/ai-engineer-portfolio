@@ -1,5 +1,8 @@
 # 02 · Agentic RAG with LangGraph for Corvane Payments
 
+**[Live demo](https://corvane-rag.vercel.app/agent/)** · switch to Internal support and ask
+*"Why did Peakline Fitness's most recent payout fail?"* to watch it query the database and the docs.
+
 **An agent that decides where to look (docs, internal database, or the web), retries bad searches,
 splits multi-part questions into parallel sub-searches, and checks its own answer before replying.**
 It builds on the retrieval pipeline from [project 01](../01-advanced-rag).

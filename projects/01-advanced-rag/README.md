@@ -1,5 +1,8 @@
 # 01 · Advanced RAG for Corvane Payments
 
+**[Live demo](https://corvane-rag.vercel.app)** · try *"What is the live mode rate limit?"*, or switch to
+Internal support and ask *"What caused the March 12 webhook delays?"*
+
 **A documentation assistant for a payments API company that answers with citations, refuses when it
 doesn't know, never shows internal documents to the public, and has a measured retrieval pipeline.**
 
@@ -53,7 +56,7 @@ changelog instead of the current one (100).
 
 ## Results
 
-### Retrieval ablation (81 answerable questions, document-level metrics)
+### Retrieval ablation (78 answerable questions, document-level metrics)
 
 Each row adds one technique. Computed by `advrag eval-retrieval`; raw numbers in
 [`evals/results/`](evals/results/).
@@ -93,6 +96,23 @@ cross-encoder would bring it down. Rows 7–9 call Claude during retrieval and r
 
 Production pipeline: **markdown chunks + hybrid search + reranker** (row 5).
 <!-- ABLATION:END -->
+
+### Cloud deployment pipeline
+
+The [live demo](https://corvane-rag.vercel.app) runs on Vercel, where a serverless function must stay
+under 500 MB, so PyTorch (~1 GB) and the 1.1 GB bge reranker don't fit. The deployed pipeline keeps the
+same design with lighter parts: the same bge-small embeddings as a quantized ONNX model, vectors
+precomputed at build time and searched with NumPy, and a smaller cross-encoder (MiniLM-L6, 80 MB).
+Same eval set, same code:
+
+| Pipeline | Recall@5 | MRR | nDCG@5 | Hit@1 | Multi-hop recall | p50 latency |
+|---|---|---|---|---|---|---|
+| 5 Local: PyTorch, Qdrant, bge-reranker-base | 0.994 | 0.948 | 0.953 | 0.910 | 0.958 | 3.3 s |
+| Cloud: ONNX, NumPy, MiniLM-L6 reranker | 0.994 | **0.966** | **0.969** | **0.936** | 0.958 | **1.0 s** |
+
+The smaller reranker is **no worse and 3× faster** here: Corvane's sections are short, so the larger
+model's extra capacity doesn't pay off. Public mode still leaked zero internal documents. I'd re-check
+this on a bigger corpus before choosing the small model by default.
 
 ### The eval set
 

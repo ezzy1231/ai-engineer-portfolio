@@ -42,9 +42,7 @@ def graph() -> dict:
 @app.post("/api/ask")
 def ask(req: AskRequest) -> StreamingResponse:
     if not has_llm_credentials():
-        raise HTTPException(
-            503, "No LLM key configured: set ANTHROPIC_API_KEY or OPENROUTER_API_KEY in .env."
-        )
+        raise HTTPException(503, "No LLM key configured: add an API key to .env (see .env.example).")
 
     def events() -> Iterator[str]:
         t0, cost0 = time.perf_counter(), llm.LEDGER.cost()
@@ -61,6 +59,8 @@ def ask(req: AskRequest) -> StreamingResponse:
                             state[key] = val
         except llm.RefusalError:
             state["answer"] = "I can't help with that request."
+        except Exception as e:  # noqa: BLE001 - show the visitor a message instead of a dead stream
+            state["answer"] = f"_{llm.friendly_error(e)}_"
         srcs = [
             {k: s[k] for k in ("kind", "title", "path", "audience", "text")} for s in current_sources(state)
         ]

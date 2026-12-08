@@ -109,7 +109,7 @@ $("#ask").onsubmit = async (e) => {
   const card = document.createElement("div"); card.className = "a"; card.innerHTML = '<span class="empty">Thinking…</span>'; $("#thread").append(card);
   $("#steps").innerHTML = ""; $("#sources").innerHTML = '<p class="empty">—</p>';
   try {
-    const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, audience: mode }) });
+    const res = await fetch("api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, audience: mode }) });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
     while (true) {

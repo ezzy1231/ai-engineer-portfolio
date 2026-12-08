@@ -6,6 +6,10 @@ for safety, and run it reliably in production.
 
 > Target role: **Associate AI Engineer for Developers (FDE)**
 
+**Live demos:** [Docs Assistant (01)](https://corvane-rag.vercel.app) ·
+[Agentic Assistant (02)](https://corvane-rag.vercel.app/agent/), hosted on Vercel with free models
+([how it's deployed](deploy/vercel/README.md)).
+
 ## The client: Corvane Payments
 
 Projects use a shared fictional client, **[Corvane Payments](company/corvane/README.md)**, a payments

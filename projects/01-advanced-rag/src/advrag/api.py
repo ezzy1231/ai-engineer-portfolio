@@ -63,9 +63,7 @@ def search(q: str, audience: Literal["public", "internal"] = "public", k: int = 
 @app.post("/api/ask")
 def ask(req: AskRequest) -> StreamingResponse:
     if not has_llm_credentials():
-        raise HTTPException(
-            503, "No LLM key configured: set ANTHROPIC_API_KEY or OPENROUTER_API_KEY in .env."
-        )
+        raise HTTPException(503, "No LLM key configured: add an API key to .env (see .env.example).")
 
     def events() -> Iterator[str]:
         t0 = time.perf_counter()
@@ -77,6 +75,8 @@ def ask(req: AskRequest) -> StreamingResponse:
                 yield sse("delta", text)
         except llm.RefusalError:
             yield sse("delta", "I can't help with that request.")
+        except Exception as e:  # noqa: BLE001 - show the visitor a message instead of a dead stream
+            yield sse("delta", f"\n\n_{llm.friendly_error(e)}_")
         yield sse(
             "done",
             {"seconds": round(time.perf_counter() - t0, 2), "usd": round(llm.LEDGER.cost() - cost0, 5)},
