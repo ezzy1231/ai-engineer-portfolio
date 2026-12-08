@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corvane Docs Assistant</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+  :root {
+    --ink: #0f1b2d; --ink-2: #3b4a5f; --muted: #6b7a90; --line: #e3e8ef; --bg: #f6f8fb; --card: #fff;
+    --brand: #0b6e6e; --brand-2: #0e8f8a; --brand-soft: #e6f4f3; --warn: #b4540a; --warn-soft: #fdf1e6;
+    --radius: 12px; --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 28px; background: var(--card);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--brand), #13b5a8);
+          display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px; }
+  .brand { font-weight: 700; letter-spacing: -.01em; }
+  .brand small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+  .mode { margin-left: auto; display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .mode button { border: 0; background: none; padding: 6px 14px; border-radius: 999px; font: 500 13px var(--font); color: var(--ink-2); cursor: pointer; }
+  .mode button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(15,27,45,.12); }
+  .mode button.on.internal { background: var(--warn-soft); color: var(--warn); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; max-width: 1280px; margin: 0 auto; padding: 24px 28px 140px; }
+  #thread { display: flex; flex-direction: column; gap: 18px; }
+  .hero { padding: 36px 4px 8px; }
+  .hero h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.02em; }
+  .hero p { margin: 0 0 18px; color: var(--ink-2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--line); background: var(--card); padding: 8px 12px; border-radius: 999px; font: 13px var(--font);
+          color: var(--ink-2); cursor: pointer; }
+  .chip:hover { border-color: var(--brand); color: var(--brand); }
+  .q { align-self: flex-end; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; max-width: 75%; }
+  .a { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; line-height: 1.55; }
+  .a p:first-child { margin-top: 0; } .a p:last-child { margin-bottom: 0; }
+  .a code { background: #f1f4f8; padding: 1px 5px; border-radius: 4px; font-size: .9em; }
+  .a pre { background: #0f1b2d; color: #e6edf6; padding: 12px; border-radius: 8px; overflow-x: auto; }
+  .a pre code { background: none; color: inherit; }
+  .a table { border-collapse: collapse; font-size: 14px; } .a td, .a th { border: 1px solid var(--line); padding: 4px 8px; }
+  .cite { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px;
+          margin: 0 1px; border-radius: 5px; background: var(--brand-soft); color: var(--brand); font-size: 11px; font-weight: 700;
+          cursor: pointer; vertical-align: 2px; }
+  .meta { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .typing::after { content: "▍"; animation: blink 1s infinite; color: var(--brand); } @keyframes blink { 50% { opacity: 0; } }
+  aside { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 110px); overflow: auto; }
+  aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 10px; }
+  .src { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; cursor: pointer; }
+  .src.active { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+  .src .t { font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+  .src .p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); }
+  .bar { height: 4px; background: var(--line); border-radius: 4px; margin-top: 8px; } .bar i { display: block; height: 100%; background: var(--brand-2); border-radius: 4px; }
+  .src pre { white-space: pre-wrap; font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--ink-2); max-height: 260px; overflow: auto; margin: 8px 0 0; display: none; }
+  .src.active pre { display: block; }
+  .empty { color: var(--muted); font-size: 14px; }
+  form { position: fixed; bottom: 0; left: 0; right: 0; padding: 16px 28px 22px; background: linear-gradient(transparent, var(--bg) 35%); }
+  .box { max-width: 1224px; margin: 0 auto; display: flex; gap: 10px; background: var(--card); border: 1px solid var(--line);
+         border-radius: 14px; padding: 8px; box-shadow: 0 6px 24px rgba(15,27,45,.08); }
+  .box input { flex: 1; border: 0; outline: 0; font: 15px var(--font); padding: 8px 10px; }
+  .box button { border: 0; background: var(--brand); color: #fff; font: 600 14px var(--font); padding: 0 18px; border-radius: 10px; cursor: pointer; }
+  .box button:disabled { opacity: .5; }
+  .note { max-width: 1224px; margin: 6px auto 0; font-size: 11px; color: var(--muted); text-align: center; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">C</div>
+  <div class="brand">Corvane Docs Assistant<small>Answers from Corvane's API docs, policies and runbooks — with sources</small></div>
+  <div class="mode" role="tablist">
+    <button class="on" data-mode="public">Public docs</button>
+    <button data-mode="internal">Internal support</button>
+  </div>
+</header>
+
+<main>
+  <section id="thread">
+    <div class="hero">
+      <h1>How can we help you build with Corvane?</h1>
+      <p>Ask about the API, webhooks, payouts, pricing, disputes or compliance. Every answer cites the docs it came from.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+  <aside>
+    <h3>Sources</h3>
+    <div id="sources"><p class="empty">Sources for the latest answer appear here.</p></div>
+  </aside>
+</main>
+
+<form id="ask">
+  <div class="box">
+    <input id="q" autocomplete="off" placeholder="Ask a question, e.g. How do I verify webhook signatures?" />
+    <button id="send">Ask</button>
+  </div>
+  <div class="note">Corvane Payments is a fictional company built for an AI engineering portfolio. Hybrid search + reranking + Claude.</div>
+</form>
+
+<script>
+const SUGGESTIONS = {
+  public: ["How do I verify a webhook signature?", "What is the live mode rate limit?",
+           "On Standard, how much do I lose if I refund a $100 card payment?", "When does API version 2024-06-01 stop working?",
+           "Does Corvane support Apple Pay?"],
+  internal: ["A merchant says the API is down. What severity is it?", "What caused the March 12, 2026 webhook delays?",
+             "A merchant's payouts are on risk review hold. What do I tell them?", "How much goodwill credit can Tier 1 approve?"],
+};
+let mode = "public";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function renderChips() {
+  $("#chips").innerHTML = SUGGESTIONS[mode].map((s) => `<button class="chip" type="button">${esc(s)}</button>`).join("");
+  document.querySelectorAll(".chip").forEach((c) => c.onclick = () => { $("#q").value = c.textContent; $("#ask").requestSubmit(); });
+}
+document.querySelectorAll(".mode button").forEach((b) => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll(".mode button").forEach((x) => x.className = x === b ? `on ${mode}` : "");
+  renderChips();
+});
+
+function renderMarkdown(text, sources) {
+  const html = DOMPurify.sanitize(marked.parse(text));
+  return html.replace(/\[(\d+)\]/g, (m, n) => sources.some((s) => s.n == n) ? `<span class="cite" data-n="${n}">${n}</span>` : m);
+}
+
+function showSources(sources) {
+  if (!sources.length) { $("#sources").innerHTML = '<p class="empty">No sources were relevant enough, so the assistant didn\'t guess.</p>'; return; }
+  $("#sources").innerHTML = sources.map((s) => `
+    <div class="src" id="src-${s.n}">
+      <div class="t"><span class="cite">${s.n}</span>${esc(s.title)} ${s.audience === "internal" ? '<span class="badge">INTERNAL</span>' : ""}</div>
+      <div class="p">${esc(s.path)}${s.section && s.section !== s.title ? " · " + esc(s.section) : ""}</div>
+      <div class="bar" title="Reranker relevance"><i style="width:${Math.round((s.relevance ?? 0) * 100)}%"></i></div>
+      <pre>${esc(s.text)}</pre>
+    </div>`).join("");
+  document.querySelectorAll(".src").forEach((el) => el.onclick = () => el.classList.toggle("active"));
+}
+
+function focusSource(n) {
+  document.querySelectorAll(".src").forEach((el) => el.classList.toggle("active", el.id === `src-${n}`));
+  document.getElementById(`src-${n}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+$("#ask").onsubmit = async (e) => {
+  e.preventDefault();
+  const question = $("#q").value.trim();
+  if (!question) return;
+  $(".hero")?.remove();
+  $("#q").value = ""; $("#send").disabled = true;
+  $("#thread").insertAdjacentHTML("beforeend", `<div class="q">${esc(question)}</div>`);
+  const card = document.createElement("div"); card.className = "a typing"; $("#thread").append(card);
+  card.scrollIntoView({ behavior: "smooth" });
+  let text = "", sources = [];
+  try {
+    const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ question, audience: mode }) });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split("\n\n"); buf = parts.pop();
+      for (const part of parts) {
+        const ev = part.match(/^event: (\w+)/)?.[1]; const data = JSON.parse(part.split("\ndata: ")[1]);
+        if (ev === "sources") { sources = data; showSources(sources); }
+        if (ev === "delta") { text += data; card.innerHTML = renderMarkdown(text, sources); }
+        if (ev === "done") card.insertAdjacentHTML("beforeend",
+          `<div class="meta"><span>${sources.length} sources</span><span>${data.seconds}s</span><span>$${data.usd.toFixed(4)}</span><span>${mode === "internal" ? "internal mode" : "public docs only"}</span></div>`);
+      }
+    }
+  } catch (err) { card.innerHTML = `<p>Something went wrong: ${esc(String(err.message || err))}</p>`; }
+  card.classList.remove("typing"); $("#send").disabled = false;
+  card.querySelectorAll(".cite").forEach((c) => c.onclick = () => focusSource(c.dataset.n));
+};
+renderChips();
+</script>
+</body>
+</html>

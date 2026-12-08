@@ -6,13 +6,20 @@ for safety, and run it reliably in production.
 
 > Target role: **Associate AI Engineer for Developers (FDE)**
 
+## The client: Corvane Payments
+
+Projects use a shared fictional client, **[Corvane Payments](company/corvane/README.md)**, a payments
+API company with 29 realistic documents (API reference, pricing, SLA, security, KYC, support runbooks,
+incident postmortems) and an internal database. Each project solves one of its problems, the way a
+forward deployed engineer would work with one customer over several engagements.
+
 ## Projects by track
 
 ### 🔎 Retrieval (RAG)
 | # | Project | Key techniques |
 |---|---|---|
-| 01 | [Advanced RAG with Retrieval Ablations](projects/01-advanced-rag) | Hybrid search, reranking, HyDE, contextual retrieval, recall@k / nDCG |
-| 02 | [Agentic RAG with LangGraph](projects/02-agentic-rag) | Routing, corrective RAG, self-grading, query decomposition |
+| 01 | [Advanced RAG with Retrieval Ablations](projects/01-advanced-rag) ✅ | Hybrid search, reranking, HyDE, contextual retrieval, recall@k / nDCG |
+| 02 | [Agentic RAG with LangGraph](projects/02-agentic-rag) ✅ | Routing, corrective RAG, text-to-SQL, self-grading, parallel query decomposition |
 
 ### 📏 Evaluation
 | # | Project | Key techniques |

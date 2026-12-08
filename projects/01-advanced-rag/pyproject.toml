@@ -1,0 +1,44 @@
+[project]
+name = "advrag"
+version = "0.1.0"
+description = "Advanced RAG over Corvane Payments docs: hybrid search, reranking, HyDE, contextual retrieval, with retrieval ablations"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "anthropic>=1.0",
+    "sentence-transformers>=3.0",
+    "torch>=2.4",
+    "qdrant-client>=1.12",
+    "rank-bm25>=0.2.2",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "rich>=13.7",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27"]
+
+[project.scripts]
+advrag = "advrag.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/advrag"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.ruff]
+line-length = 110
+
+# CPU-only PyTorch keeps installs small (CI and laptops). Remove to use a CUDA build.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

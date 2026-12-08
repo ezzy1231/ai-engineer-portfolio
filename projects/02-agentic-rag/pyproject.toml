@@ -1,0 +1,37 @@
+[project]
+name = "agentic-rag"
+version = "0.1.0"
+description = "Agentic RAG with LangGraph over Corvane Payments: routing, corrective RAG, SQL, decomposition, groundedness checks"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "advrag",
+    "langgraph>=0.3",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+agentic-rag = "agentic_rag.cli:app"
+
+[tool.uv.sources]
+advrag = { path = "../01-advanced-rag", editable = true }
+torch = { index = "pytorch-cpu" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentic_rag"]
+
+[tool.ruff]
+line-length = 110
+
+# CPU-only PyTorch keeps installs small (CI and laptops). Remove to use a CUDA build.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

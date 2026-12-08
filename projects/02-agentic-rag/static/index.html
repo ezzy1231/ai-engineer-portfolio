@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corvane Agentic Assistant</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+  :root { --ink:#0f1b2d; --ink-2:#3b4a5f; --muted:#6b7a90; --line:#e3e8ef; --bg:#f6f8fb; --card:#fff;
+          --brand:#0b6e6e; --brand-soft:#e6f4f3; --warn:#b4540a; --warn-soft:#fdf1e6; --violet:#5b4bc4; --violet-soft:#eeebfb;
+          --font: ui-sans-serif,-apple-system,"Segoe UI",Roboto,Inter,sans-serif; }
+  * { box-sizing:border-box } body { margin:0; font-family:var(--font); color:var(--ink); background:var(--bg) }
+  header { display:flex; align-items:center; gap:14px; padding:14px 28px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5 }
+  .logo { width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg,var(--violet),#13b5a8); display:grid; place-items:center; color:#fff; font-weight:800 }
+  .brand { font-weight:700 } .brand small { display:block; font-weight:500; color:var(--muted); font-size:12px }
+  .mode { margin-left:auto; display:flex; background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:3px }
+  .mode button { border:0; background:none; padding:6px 14px; border-radius:999px; font:500 13px var(--font); color:var(--ink-2); cursor:pointer }
+  .mode button.on { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(15,27,45,.12) }
+  .mode button.on.internal { background:var(--warn-soft); color:var(--warn) }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:24px; max-width:1280px; margin:0 auto; padding:24px 28px 140px }
+  #thread { display:flex; flex-direction:column; gap:18px }
+  .hero h1 { margin:28px 0 6px; font-size:26px; letter-spacing:-.02em } .hero p { color:var(--ink-2); margin:0 0 18px }
+  .chips { display:flex; flex-wrap:wrap; gap:8px }
+  .chip { border:1px solid var(--line); background:var(--card); padding:8px 12px; border-radius:999px; font:13px var(--font); color:var(--ink-2); cursor:pointer; text-align:left }
+  .chip b { color:var(--violet); font-weight:600; margin-right:4px } .chip:hover { border-color:var(--violet) }
+  .q { align-self:flex-end; background:var(--ink); color:#fff; padding:10px 14px; border-radius:14px 14px 4px 14px; max-width:75% }
+  .a { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 20px; line-height:1.55 }
+  .a code { background:#f1f4f8; padding:1px 5px; border-radius:4px } .a table { border-collapse:collapse; font-size:14px } .a td,.a th { border:1px solid var(--line); padding:4px 8px }
+  .route { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:3px 8px; border-radius:6px; background:var(--violet-soft); color:var(--violet); margin-bottom:10px }
+  .meta { margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); font-size:12px; color:var(--muted); display:flex; gap:14px }
+  aside { position:sticky; top:84px; align-self:start; max-height:calc(100vh - 110px); overflow:auto }
+  aside h3 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:6px 0 10px }
+  .steps { list-style:none; margin:0 0 18px; padding:0; border-left:2px solid var(--line) }
+  .steps li { position:relative; padding:0 0 12px 16px; font-size:13px; animation:fade .25s ease }
+  .steps li::before { content:""; position:absolute; left:-6px; top:4px; width:10px; height:10px; border-radius:50%; background:var(--violet) }
+  .steps li.loop::before { background:var(--warn) } .steps li .n { font-weight:600 } .steps li .d { color:var(--muted); font-size:12px; margin-top:2px; word-break:break-word }
+  @keyframes fade { from { opacity:0; transform:translateY(4px) } }
+  .src { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 12px; margin-bottom:8px; font-size:13px }
+  .src .k { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; margin-right:6px; background:var(--brand-soft); color:var(--brand) }
+  .src .k.sql { background:var(--warn-soft); color:var(--warn) } .src .k.web { background:var(--violet-soft); color:var(--violet) }
+  .src .p { color:var(--muted); font-size:12px; margin-top:2px }
+  .empty { color:var(--muted); font-size:14px }
+  form { position:fixed; bottom:0; left:0; right:0; padding:16px 28px 22px; background:linear-gradient(transparent,var(--bg) 35%) }
+  .box { max-width:1224px; margin:0 auto; display:flex; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px; box-shadow:0 6px 24px rgba(15,27,45,.08) }
+  .box input { flex:1; border:0; outline:0; font:15px var(--font); padding:8px 10px }
+  .box button { border:0; background:var(--violet); color:#fff; font:600 14px var(--font); padding:0 18px; border-radius:10px; cursor:pointer } .box button:disabled { opacity:.5 }
+  .note { max-width:1224px; margin:6px auto 0; font-size:11px; color:var(--muted); text-align:center }
+  @media (max-width:900px) { main { grid-template-columns:1fr } aside { position:static } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">C</div>
+  <div class="brand">Corvane Agentic Assistant<small>LangGraph agent: routes, searches, queries the database, checks its own answers</small></div>
+  <div class="mode"><button class="on" data-mode="public">Public docs</button><button data-mode="internal">Internal support</button></div>
+</header>
+<main>
+  <section id="thread">
+    <div class="hero">
+      <h1>Questions that need more than one search</h1>
+      <p>The agent decides where to look, retries bad searches, splits multi-part questions and verifies its answer before replying.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+  <aside>
+    <h3>Agent steps</h3><ol class="steps" id="steps"><li><div class="d">Steps appear here live.</div></li></ol>
+    <h3>Sources</h3><div id="sources"><p class="empty">—</p></div>
+  </aside>
+</main>
+<form id="ask">
+  <div class="box"><input id="q" autocomplete="off" placeholder="Ask a multi-part or account-specific question…"><button id="send">Ask</button></div>
+  <div class="note">Corvane Payments is a fictional company built for an AI engineering portfolio. LangGraph + hybrid RAG + Claude.</div>
+</form>
+<script>
+const SUGGEST = {
+  public: [["Decompose", "For US card payments: how long until a refund reaches the customer, how many days to answer a dispute, and how long does a payout take?"],
+           ["Corrective RAG", "my hook thing keeps saying the sig is wrong??"],
+           ["Web", "What does ACH return code R02 mean?"],
+           ["Decompose", "Compare Standard, Growth and Enterprise on card pricing, uptime SLA and rate limits."]],
+  internal: [["Database + docs", "Why did Peakline Fitness's most recent payout fail, and what do they need to do?"],
+             ["Database", "How many SEV1 incidents have we had, and which services did they affect?"],
+             ["Database + docs", "Skyward Events' payout has been pending since May 26. What should support tell them?"],
+             ["Database + docs", "Which merchants are still on API version 2024-06-01, and by when must they upgrade?"]],
+};
+let mode = "public";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function chips() {
+  $("#chips").innerHTML = SUGGEST[mode].map(([k, q]) => `<button class="chip" type="button" data-q="${esc(q)}"><b>${k}</b>${esc(q)}</button>`).join("");
+  document.querySelectorAll(".chip").forEach((c) => c.onclick = () => { $("#q").value = c.dataset.q; $("#ask").requestSubmit(); });
+}
+document.querySelectorAll(".mode button").forEach((b) => b.onclick = () => {
+  mode = b.dataset.mode; document.querySelectorAll(".mode button").forEach((x) => x.className = x === b ? `on ${mode}` : ""); chips();
+});
+function describe(s) {
+  const d = { ...s }; delete d.step;
+  if (s.step === "route") return `→ <b>${esc(s.route)}</b>: ${esc(s.reason || "")}`;
+  if (s.step === "retrieve" || s.step === "research") return `${esc(s.query || s.sub_question || "")}<br>found: ${esc((s.found || []).join(", "))}`;
+  if (s.step === "grade") return `kept ${esc((s.kept || []).join(", ") || "nothing")} · dropped ${s.dropped ?? 0}`;
+  if (s.step === "sql") return `<code>${esc(s.sql)}</code> · ${s.rows} rows${s.error ? " · error" : ""}`;
+  if (s.step === "check_grounded") return s.grounded ? "all claims supported ✓" : `unsupported: ${esc((s.unsupported || []).join("; "))}`;
+  return esc(JSON.stringify(d)).slice(0, 220);
+}
+$("#ask").onsubmit = async (e) => {
+  e.preventDefault(); const question = $("#q").value.trim(); if (!question) return;
+  $(".hero")?.remove(); $("#q").value = ""; $("#send").disabled = true;
+  $("#thread").insertAdjacentHTML("beforeend", `<div class="q">${esc(question)}</div>`);
+  const card = document.createElement("div"); card.className = "a"; card.innerHTML = '<span class="empty">Thinking…</span>'; $("#thread").append(card);
+  $("#steps").innerHTML = ""; $("#sources").innerHTML = '<p class="empty">—</p>';
+  try {
+    const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, audience: mode }) });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); const parts = buf.split("\n\n"); buf = parts.pop();
+      for (const p of parts) {
+        const ev = p.match(/^event: (\w+)/)?.[1], data = JSON.parse(p.split("\ndata: ")[1]);
+        if (ev === "step") $("#steps").insertAdjacentHTML("beforeend",
+          `<li class="${["rewrite", "give_up"].includes(data.step) || data.grounded === false ? "loop" : ""}"><div class="n">${esc(data.step)}</div><div class="d">${describe(data)}</div></li>`);
+        if (ev === "answer") {
+          card.innerHTML = `<span class="route">${esc(data.route || "")}</span>` + DOMPurify.sanitize(marked.parse(data.answer));
+          $("#sources").innerHTML = data.sources.map((s) => `<div class="src"><span class="k ${s.kind}">${s.kind.toUpperCase()}</span>${esc(s.title)}<div class="p">${esc(s.path)}${s.audience === "internal" ? " · internal" : ""}</div></div>`).join("") || '<p class="empty">No sources</p>';
+        }
+        if (ev === "done") card.insertAdjacentHTML("beforeend", `<div class="meta"><span>${data.seconds}s</span><span>$${data.usd.toFixed(4)}</span><span>${$("#steps").children.length} steps</span></div>`);
+      }
+    }
+  } catch (err) { card.innerHTML = `<p>Something went wrong: ${esc(err.message || err)}</p>`; }
+  $("#send").disabled = false;
+};
+chips();
+</script>
+</body>
+</html>

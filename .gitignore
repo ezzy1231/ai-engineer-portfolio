@@ -25,3 +25,7 @@ dist/
 eval_results/
 .DS_Store
 Thumbs.db
+
+# Local indexes / caches
+.index/
+.cache/
