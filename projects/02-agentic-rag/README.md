@@ -91,11 +91,21 @@ agentic question set. 15 of 18 questions finished for **both** systems (the rest
 daily token cap), and only those are compared. Raw rows:
 [`evals/results/agent_vs_single_pass.json`](evals/results/agent_vs_single_pass.json).
 
+**Two judge grades are corrected here.** The judge scored single-pass 5/15 and the agent 10/15. Reviewing
+the answers showed one wrong grade in each system's favor, so the table counts both as incorrect:
+
+- `a011`, agent: it said it couldn't find a go-live checklist, although the docs cover all three topics.
+  The judge marked the refusal correct.
+- `a004`, single-pass: it gave the upgrade deadline but never named the merchant, which was half the
+  question. The judge marked it correct.
+
+The raw file keeps the judge's original grades. Faithfulness is the judge's own score, not reviewed.
+
 | | Single-pass RAG (project 01) | Agent (this project) |
 |---|---|---|
-| **Correct** | 33% | **67%** |
-| ↳ database questions (8) | 25% | **63%** |
-| ↳ multi-part questions (4) | 25% | **75%** |
+| **Correct** | 27% (4/15) | **60% (9/15)** |
+| ↳ database questions (8) | 13% (1/8) | **63% (5/8)** |
+| ↳ multi-part questions (4) | 25% (1/4) | **50% (2/4)** |
 | ↳ should refuse (2) | 100% | 100% |
 | Faithful to sources | 93% | 87% |
 | Routing accuracy | n/a | 73% |
@@ -105,12 +115,17 @@ daily token cap), and only those are compared. Raw rows:
 
 **What it shows**
 
-- **The agent doubles accuracy on the questions it was built for** (33% → 67%), for about 1.5 s more
+- **The agent gets more than twice as many of these questions right** (4 → 9 of 15), for about 1.5 s more
   at p50 and 5 LLM steps instead of 1. Single-pass RAG can't answer "why did *this merchant's* payout
   fail?" at all, because the answer is in the database, not the docs.
-- **The router is the weakest link (73%).** It sent most multi-part questions to plain document search
-  instead of the decompose route. The answers were still mostly right, because hybrid retrieval often
-  covers every part, but routing is where a better model or few-shot examples would help most.
+- **The router is the weakest link (73%).** It never chose the decompose route: three of the four
+  multi-part questions went to plain document search and one to web search, so parallel decomposition is
+  built and unit-tested but not exercised by this eval. Two of the four answers were still right, because
+  hybrid retrieval can cover several parts at once. Routing is where a better model or few-shot examples
+  would help most.
+- **The LLM judge needs its own eval.** Two wrong grades out of 30 is enough to move the headline number
+  on a set this small. Measuring judge agreement with human labels is
+  [project 03](../03-llm-eval-harness).
 - **Database misses are text-to-SQL misses.** For example, the query for Quill & Co's paused payouts
   didn't select `kyc_status`, so the answer guessed the reason. A semantic layer (pre-tested queries)
   is the production fix; see Limitations.
