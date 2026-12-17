@@ -1,17 +1,17 @@
-name: RAG projects (01, 02)
+name: Projects (01, 02, 03)
 
 on:
   push:
-    paths: ["projects/01-advanced-rag/**", "projects/02-agentic-rag/**", "company/**", ".github/workflows/rag-projects.yml"]
+    paths: ["projects/01-advanced-rag/**", "projects/02-agentic-rag/**", "projects/03-llm-eval-harness/**", "company/**", ".github/workflows/rag-projects.yml"]
   pull_request:
-    paths: ["projects/01-advanced-rag/**", "projects/02-agentic-rag/**", "company/**"]
+    paths: ["projects/01-advanced-rag/**", "projects/02-agentic-rag/**", "projects/03-llm-eval-harness/**", "company/**"]
 
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        project: [01-advanced-rag, 02-agentic-rag]
+        project: [01-advanced-rag, 02-agentic-rag, 03-llm-eval-harness]
     defaults:
       run:
         working-directory: projects/${{ matrix.project }}
@@ -26,3 +26,6 @@ jobs:
         run: uv run ruff check src tests && uv run ruff format --check src tests
       - name: Unit tests (no API key, no model downloads)
         run: uv run pytest -q
+      - name: Judge gate (saved results, no API key)
+        if: matrix.project == '03-llm-eval-harness'
+        run: uv run evalharness gate "cloudflare:@cf/qwen/qwen3.8-27b" holistic --max-false-pass 0.05 --max-false-fail 0.05

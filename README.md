@@ -28,7 +28,7 @@ forward deployed engineer would work with one customer over several engagements.
 ### 📏 Evaluation
 | # | Project | Key techniques |
 |---|---|---|
-| 03 | [LLM Evaluation Harness](projects/03-llm-eval-harness) | LLM-as-judge, judge calibration (Cohen's κ), bootstrap CIs, CI gates |
+| 03 | [LLM Evaluation Harness](projects/03-llm-eval-harness) ✅ | LLM-as-judge, judge calibration (Cohen's κ), bootstrap CIs, CI gates |
 | 04 | [Agent Evaluation & Benchmarking](projects/04-agent-evaluation) | Trajectory evals, pass^k reliability, failure taxonomy |
 
 ### 🤖 Agents & Orchestration
