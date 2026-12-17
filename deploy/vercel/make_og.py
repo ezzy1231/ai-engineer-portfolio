@@ -30,7 +30,7 @@ CARDS = {
         "eyebrow": "PROJECT 02 · AGENTIC RAG · LANGGRAPH",
         "title": "Corvane Agentic Assistant",
         "subtitle": "Routes each question to docs or a SQL database, retries\nbad searches and checks its own answer.",
-        "stats": [("60%", "correct, vs 27% for\nsingle-pass RAG"), ("5 of 8", "database questions correct,\nvs 1 of 8 for single-pass"),
+        "stats": [("53%", "correct, vs 27% for\nsingle-pass RAG"), ("5 of 8", "database questions correct,\nvs 1 of 8 for single-pass"),
                   ("+1.5 s", "median latency for\nthe extra agent steps")],
     },
 }
